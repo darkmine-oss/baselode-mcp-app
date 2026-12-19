@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { result } from "./server.js";
+import productionWorker, { result } from "./server.js";
 import worker from "./bench-worker.js";
 import { followTheme } from "./theme.js";
 import { blockContext, updateContext } from "./model-context.js";
@@ -98,7 +98,7 @@ test("HTTP MCP handshake, resource, demo, simulated attachment and follow-up", a
   const [tool] = (await client.listTools()).tools;
   assert.match(
     tool.description,
-    /5,000 data rows, 40 columns and 512,000 bytes/,
+    /5,000 data rows, 40 columns, and 512,000 bytes/,
   );
   assert.deepEqual(tool._meta["openai/fileParams"], ["file"]);
   assert.deepEqual(tool.inputSchema.properties.file.required.sort(), [
@@ -130,10 +130,13 @@ test("HTTP MCP handshake, resource, demo, simulated attachment and follow-up", a
     "tool-ui-c13c7acaeb6c5161",
     "tool-ui-71c56bdfc07b705d",
     "tool-ui-3db449df5c9c8049",
+    "tool-ui-7640ac2e3f87d4d3",
+    "tool-ui-ba50a7a779529ce1",
   ]) {
     const uri = `ui://baselode/${version}.html`;
     const [cached] = (await client.readResource({ uri })).contents;
     assert.equal(cached.uri, uri);
+    assert.equal(cached._meta.ui.domain, "https://localhost");
     assert.equal(cached.text, resource.text);
   }
   assert.equal(
@@ -180,6 +183,25 @@ test("HTTP MCP handshake, resource, demo, simulated attachment and follow-up", a
   assert.deepEqual(tool._meta.securitySchemes, [{ type: "noauth" }]);
 });
 
+test("Domain verification only serves the configured single token on the challenge path", async () => {
+  const url = "https://worker.example/.well-known/openai-apps-challenge";
+  const get = (value, method = "GET", target = url) =>
+    productionWorker.fetch(new Request(target, { method }), {
+      OPENAI_APPS_CHALLENGE: value,
+    });
+  for (const invalid of [undefined, "", "two tokens", "trailing\n"])
+    assert.equal((await get(invalid)).status, 404);
+  const token = "synthetic-verification-token";
+  const response = await get(token);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("Content-Type"), /^text\/plain/);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.equal(await response.text(), token);
+  assert.equal(await (await get(token, "HEAD")).text(), "");
+  assert.equal((await get(token, "POST")).status, 405);
+  assert.equal((await get(token, "GET", url + "/other")).status, 404);
+});
+
 test("Worker enforces stateless POST, rejects oversized bodies and never serves an unknown resource", async () => {
   const url = "https://worker.example/mcp";
   const headers = {
@@ -218,6 +240,10 @@ test("Worker enforces stateless POST, rejects oversized bodies and never serves 
   const msg = await res.json();
   assert.equal(msg.id, 'read-"widget"');
   assert.ok(JSON.stringify(msg).length < 2048);
+  assert.equal(
+    msg.result.contents[0]._meta.ui.domain,
+    "https://worker.example",
+  );
   assert.deepEqual(msg.result.contents[0]._meta.ui.csp.resourceDomains, [
     "https://worker.example",
   ]);
@@ -457,7 +483,7 @@ test("Incomplete survey rows and holes without a trace do not hide valid holes",
   );
   assert.throws(
     () => sceneProps([collars, bytes(header + "DDH002,364,,")]),
-    /depth, azimuth and dip/,
+    /depth, azimuth, and dip/,
   );
   assert.throws(
     () =>
@@ -763,7 +789,10 @@ test("Block uploads preserve all 50,000 rows and reject row 50,001 instead of tr
     file: testFile,
     ...blockOptions,
   });
-  assert.match(response.content[0].text, /Selecting a block shares/);
+  assert.match(
+    response.content[0].text,
+    /block’s coordinates, dimensions, and attributes with ChatGPT/,
+  );
   const ref = response._meta.attachment;
   assert.deepEqual(ref.options, blockOptions);
   const header = "x,y,z,dx,dy,dz,Au_gpt,Domain";

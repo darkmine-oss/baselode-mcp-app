@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createDisplay, displayModes } from "./display.js";
+import { createDisplay, displayModes, viewerHeight } from "./display.js";
 
 const supported = {
   displayMode: "inline",
@@ -140,4 +140,36 @@ test("A missing acknowledgement times out and unlocks the button", async (t) => 
   assert.equal(view.state().pending, false);
   assert.equal(view.state().fullscreen, false);
   assert.ok(view.state().message);
+});
+
+test("fullscreen sizing settles at fractional zoom when controls change", () => {
+  // Snapping each box to device pixels before rounding to CSS pixels can
+  // make successive measurements alternate between fitting and overflowing.
+  const box = (height) => ({
+    offsetHeight: Math.round(Math.round(height * 1.2) / 1.2),
+    getBoundingClientRect: () => ({ height }),
+  });
+  const frame = { ...box(1140), clientHeight: 1140 };
+  let height = 899;
+  const viewer = {
+    querySelector: (selector) =>
+      selector.includes("raster") ? box(height) : null,
+  };
+  for (const [controls, expected] of [
+    [240.5, 899],
+    [282.5, 857],
+    [240.5, 899],
+    // Tiny differences between measurements straddling an integer boundary.
+    [239.9999, 899],
+    [240.0001, 899],
+    [239.9999, 899],
+  ]) {
+    for (let i = 0; i < 3; i++) {
+      height = viewerHeight(frame, box(height + controls), viewer);
+      assert.equal(height, expected);
+    }
+  }
+  // Horizontal scrolling takes space inside the same outer frame.
+  frame.clientHeight = 1125;
+  assert.equal(viewerHeight(frame, box(height + 240.5), viewer), 884);
 });

@@ -40,8 +40,18 @@ try {
   const { tools } = await client.listTools();
   const [tool] = tools;
   assert.equal(tools.length, 8);
-  for (const t of tools)
+  for (const t of tools) {
     assert.equal(t._meta.ui.resourceUri, tool._meta.ui.resourceUri);
+    assert.equal(t.annotations.readOnlyHint, true, t.name);
+    assert.equal(t.annotations.destructiveHint, false, t.name);
+    assert.equal(t.annotations.openWorldHint, false, t.name);
+    for (const name of t._meta["openai/fileParams"]) {
+      const field = t.inputSchema.properties[name];
+      assert.deepEqual([...field.required].sort(), ["download_url", "file_id"]);
+      for (const key of ["download_url", "file_id", "file_name", "mime_type"])
+        assert.equal(field.properties[key].type, "string", t.name + "." + name);
+    }
+  }
   assert.equal(tool.name, "show_strip_log");
   assert.deepEqual(tool._meta["openai/fileParams"], ["file"]);
   const result = await client.callTool({
@@ -62,6 +72,7 @@ try {
     ]);
     assert.equal(entry._meta.ui.preferredDisplayMode, "inline");
   }
+  assert.equal(widget._meta.ui.domain, endpoint.origin);
   assert.deepEqual(widget._meta.ui.csp.resourceDomains, [endpoint.origin]);
   const assets = [
     ...widget.text.matchAll(

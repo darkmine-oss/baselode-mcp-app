@@ -59,10 +59,28 @@ const { outputFiles } = await build({
 const get = (ext) => outputFiles.find((f) => f.path.endsWith(ext)).text;
 const dir = "dist/assets";
 mkdirSync(dir, { recursive: true });
-copyFileSync("data-use.html", dir + "/data-use.html");
+for (const file of [
+  "information.css",
+  "privacy.html",
+  "terms.html",
+  "support.html",
+])
+  copyFileSync(file, dir + "/" + file);
+// Existing ChatGPT listings still link to /data-use.
+writeFileSync(
+  dir + "/_redirects",
+  "/data-use /privacy 301\n/data-use.html /privacy 301\n",
+);
+// Only these synthetic fixtures are public. Fetch them on demand.
+mkdirSync(dir + "/examples", { recursive: true });
+copyFileSync("demo.csv", dir + "/examples/intervals.csv");
+copyFileSync("traces.csv", dir + "/examples/traces.csv");
+copyFileSync("plots.csv", dir + "/examples/plots.csv");
 copyFileSync("assets/baselode.png", dir + "/baselode.png");
 // Cached widget HTML requires the exact bytes referenced by its integrity hash.
 const releasedAssets = new Set([
+  "widget-1596f8368b1f4268.js",
+  "widget-f46e9dc6e92aa9b9.js",
   "widget-3e8742cca014d2be.js",
   "widget-9393faaa96de4820.js",
   "widget-f39cf9a525f0126d.js",
@@ -79,7 +97,11 @@ const releasedAssets = new Set([
 ]);
 for (const name of readdirSync(dir)) {
   if (releasedAssets.has(name)) continue;
-  if (/^widget-[a-f0-9]{16}\.(js|css)$/.test(name) || name === "strip-log.json")
+  if (
+    /^widget-[a-f0-9]{16}\.(js|css)$/.test(name) ||
+    name === "strip-log.json" ||
+    name === "data-use.html"
+  )
     unlinkSync(dir + "/" + name);
 }
 function asset(ext) {
