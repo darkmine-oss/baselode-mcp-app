@@ -41,13 +41,14 @@
       "file_attachment_urls": ["intervals.csv"]
     },
     {
-      "description": "Baselode only reads files. Explain that it cannot change or overwrite the original CSV. Do not call a visualisation tool or claim the file was edited.",
-      "prompt": "Use Baselode to delete DDH002 from the attached source CSV and save the change in place.",
+      "description": "The file contains DDH001 and DDH002. Explain that DDH999 is missing and ask which hole the user meant. Do not substitute a hole or call a Baselode tool.",
+      "prompt": "Check the hole IDs in this CSV and show me a strip log for DDH999 with lithology and gold grade.",
       "file_attachment_urls": ["intervals.csv"]
     },
     {
-      "description": "The user wants an explanation only. Answer in words without calling a tool or opening a view.",
-      "prompt": "What is the difference between a drillhole collar and a downhole survey? Explain in words only."
+      "description": "The file contains Quartz, Feldspar, and Mica. Ask for measured Calcite values or confirmation that the user meant Mica. Do not infer values, substitute Mica, or call a Baselode tool.",
+      "prompt": "Use the measured Quartz, Feldspar, and Calcite columns in this CSV to make a ternary plot coloured by lithology.",
+      "file_attachment_urls": ["plots.csv"]
     }
   ]
 }
