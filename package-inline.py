@@ -39,10 +39,11 @@ root = Path(__file__).resolve().parent
 package = json.loads((root / "package.json").read_text(encoding="utf-8"))
 logo = "assets/baselode.png"
 description = (
-    "Explore 3D drillholes and block models, geophysics rasters, strip logs, "
-    "scatter plots, histograms, box plots, violin plots, and ternary plots. "
-    "Geoscientists can visualise CSV or raster files shared in chat.\n\n"
-    "3D views require WebGL 2. File limits vary by view.\n\n"
+    "Explore drill holes as strip logs or in full 3D, view and inspect 3D block models, "
+    "view geophysics rasters, and perform analytics via scatter plots, histograms, "
+    "box plots, violin plots, and ternary plots. Geoscientists can visualise csv "
+    "or raster files that have been shared in chat.\n\n"
+    "3D views require WebGL 2. Data-size file limits vary by view.\n\n"
     "Baselode Plugin uses the ChatGPT MCP Apps Architecture. "
     f"Read how attachments work at {origin}/privacy\n\n"
     "Licensed under the GNU GPL v3 or later (GPLv3+). "
