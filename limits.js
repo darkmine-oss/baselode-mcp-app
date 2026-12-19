@@ -12,6 +12,8 @@ export const largeCsvLimit = {
   rows: 50000,
   timeout: 60000,
 };
+// Wide assay exports retain only the three interval keys and the requested grade.
+export const assayCsvLimit = { ...largeCsvLimit, columns: 256 };
 export const rasterLimit = {
   bytes: 16 * MiB,
   bands: 16,

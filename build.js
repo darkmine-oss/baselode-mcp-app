@@ -63,6 +63,7 @@ copyFileSync("data-use.html", dir + "/data-use.html");
 copyFileSync("assets/baselode.png", dir + "/baselode.png");
 // Cached widget HTML requires the exact bytes referenced by its integrity hash.
 const releasedAssets = new Set([
+  "widget-9393faaa96de4820.js",
   "widget-f39cf9a525f0126d.js",
   "widget-f70ed4a62abfa99a.css",
   "widget-d366990b63716ad6.js",

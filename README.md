@@ -22,7 +22,7 @@ After deployment refresh the Baselode connection in ChatGPT, then start a new co
 | baselode_box_plot | Compare Au_gpt by lithology in a box plot using plots.csv. |
 | baselode_violin_plot | Show Cu_pct by lithology as violins using plots.csv. |
 | baselode_ternary_plot | Show Quartz, Feldspar and Mica in a ternary plot using plots.csv. |
-| baselode_3d_scene | Show traces.csv in 3D. |
+| baselode_3d_scene | Show traces.csv in 3D, coloured by Cu_pct from demo.csv. |
 | baselode_geophysics_raster | Display the attached magnetics.json with the magnetic palette and hillshade. |
 
 ### Block selection
@@ -41,14 +41,17 @@ All eight views start inline by default. In supported ChatGPT clients, choose **
 | --- | ---: | ---: | ---: |
 | Histogram, box, violin, scatter and ternary plots | 16 MiB | 50,000 | 40 |
 | 3D block model | 16 MiB | 50,000 blocks | 40 |
-| Strip logs, 3D traces, collars and surveys | 512,000 bytes | 5,000 | 40 |
+| Strip logs, 3D traces and collars | 512,000 bytes | 5,000 | 40 |
+| 3D survey stations | 16 MiB | 50,000 | 40 |
+| 3D assay intervals | 16 MiB | 50,000 | 256 |
 
 The limits apply to each UTF-8 CSV separately. The header and empty lines do not count as data rows. All columns count, including unused ones. Baselode rejects oversized tables without sampling or truncating them. Export fewer columns or a smaller area if needed. Raster grids have separate limits below.
 
 - Analytics can reuse a block model CSV. Ask for a histogram of `CU` if that is the exact copper header. Keep grouping and measurement fields on the same row. A histogram counts each measured row once, so sub-blocks of different sizes have equal weight.
 - Strip logs need a hole ID and measured depth intervals in metres. The adapter recognises from_m and to_m.
 - For desurveyed 3D traces use hole_id, x, y and z in one projected coordinate system. Sorting uses order, then measured depth (md), then file order. Each hole needs at least two distinct points. Use holes to filter by exact ID. Ask for orbit or fly controls.
-- For collar and survey pairs, attach both CSVs to the same chat message. Use collars.csv as file (hole_id, easting, northing, elevation) and surveys.csv as survey_file (hole_id, depth, azimuth, dip). Dips are negative down. Baselode uses minimum curvature at survey stations. Only surveyed holes produce traces. The adapter does not invent end depths.
+- For collar and survey pairs, attach both CSVs to the same chat message. Use collars.csv as file (hole_id, easting, northing, elevation) and surveys.csv as survey_file (hole_id, depth, azimuth, dip). Dips are negative down. Baselode uses minimum curvature at survey stations. Supply projected coordinates and elevation in metres. The viewer skips incomplete survey stations and omits holes without two distinct trace points. The subtitle reports omissions. If you request a specific hole without a usable trace, the viewer asks for a valid trace. The adapter does not invent directions or end depths.
+- To colour 3D drillholes, attach an assay CSV alongside the traces or the collar and survey pair. Use `assay_file` for intervals with `hole_id`, `from`, `to` and a numeric grade. The bounds are measured depths in metres. The viewer also accepts `from_m` and `to_m`. Set `assayProperty` to the exact grade header. Baselode applies its own colour scale to the intervals intersecting the displayed holes. Blank grades are skipped and zero is retained. The viewer reads only the interval keys and selected grade into the scene.
 - For a 3D block model, use one CSV with centre coordinates x, y, z, positive sizes dx, dy, dz and a populated attribute. For blocks.csv ask to colour by Au_gpt. The tool uses blockProperty for the exact column name. Scattered blocks expose more faces and can need considerably more memory than a solid grid.
 - Geophysics accepts GeoTIFF bytes, Baselode raster JSON, a rectangular numeric CSV grid without headers, or an ER Mapper header in file with its binary in data_file. A grid CSV has pixel coordinates. Grid XYZ point samples before plotting. JSON can be an array, a Baselode raster payload or an object containing raster. Band numbers start at one. The native viewer exposes palette, stretch and hillshade controls. File types available for upload depend on the ChatGPT client.
 - Each raster file is limited to 16 MiB. Inputs support up to 16 bands, 16 million cells total and 16,384 cells per side. Baselode reduces larger grids to at most 160,000 displayed cells per band using area means. Display values can differ from full-resolution values.
@@ -56,7 +59,7 @@ The limits apply to each UTF-8 CSV separately. The header and empty lines do not
 
 ### Verification
 
-Run the automated tests and probe below. In ChatGPT, try a 3D demo and rotate the four holes. Ask for the geophysics demo, change the palette and check the cursor values. Try both paired CSV attachments in one message. Switch to fullscreen and back with the palette changed and the 3D scene rotated. Check that both keep their settings. Repeat after refreshing a cached connection. The public Worker root previews a synthetic strip log. The URL fragments `#3d-scene` and `#geophysics-raster` preview the new examples without private data.
+Run the automated tests and probe below. In ChatGPT, try a 3D demo and rotate the four holes. Ask for the geophysics demo, change the palette and check the cursor values. Try the built-in 3D demo coloured by Au_gpt. Attach collars.csv, surveys.csv and demo.csv together and request Cu_pct. Compare the result with the same grade on traces.csv and demo.csv. Switch to fullscreen and back with the palette changed and the 3D scene rotated. Check that both keep their settings. Repeat after refreshing a cached connection. The public Worker root previews a synthetic strip log. The URL fragments `#3d-scene` and `#geophysics-raster` preview the new examples without private data.
 
 ## Build from source
 

@@ -65,8 +65,10 @@ export async function checkSpatial(client, tools) {
     const tool = tools.find((t) => t.name === name);
     assert.ok(tool, name);
     assert.equal(tool._meta.ui.resourceUri, tools[0]._meta.ui.resourceUri);
-    assert.deepEqual(tool._meta["openai/fileParams"], ["file", slot]);
-    for (const key of ["file", slot]) {
+    const slots =
+      kind === "3d-scene" ? ["file", slot, "assay_file"] : ["file", slot];
+    assert.deepEqual(tool._meta["openai/fileParams"], slots);
+    for (const key of slots) {
       const field = tool.inputSchema.properties[key];
       assert.deepEqual(Object.keys(field.properties).sort(), [
         "download_url",
@@ -91,6 +93,27 @@ export async function checkSpatial(client, tools) {
         /5,000 data rows, 40 columns and 512,000 bytes/,
       );
       assert.match(tool.description, /50,000 blocks, 40 columns and 16 MiB/);
+      assert.match(tool.description, /50,000 data rows, 40 columns and 16 MiB/);
+      assert.match(
+        tool.inputSchema.properties.assayProperty.description,
+        /50,000 data rows, 256 columns and 16 MiB/,
+      );
+      const coloured = await call({
+        source: "attachment",
+        file: ref(1),
+        survey_file: ref(2),
+        assay_file: ref(3),
+        assayProperty: "Cu_pct",
+      });
+      const { attachment } = coloured._meta;
+      assert.deepEqual(attachment.options, { kind, assayProperty: "Cu_pct" });
+      assert.equal(attachment.assay.fileId, ref(3).file_id);
+      assert.equal(attachment.assay.downloadUrl, ref(3).download_url);
+      assert.doesNotMatch(
+        JSON.stringify([coloured.content, coloured.structuredContent]),
+        /private|file_id|oaiusercontent/,
+      );
+      links.push(attachment);
       const block = await call({
         source: "attachment",
         file: ref(1),

@@ -3,12 +3,18 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { csvLimit, largeCsvLimit, rasterLimit, sizeLabel } from "./limits.js";
+import {
+  csvLimit,
+  largeCsvLimit,
+  assayCsvLimit,
+  rasterLimit,
+  sizeLabel,
+} from "./limits.js";
 import { plotDefinitions } from "./plots.js";
 
 const plotKinds = new Set(plotDefinitions.map(([kind]) => kind));
 // No signed URL, file ID or host error text should reach the visible error or model context.
-function downloadLimit({ kind, blockProperty }) {
+function downloadLimit({ kind, blockProperty }, role) {
   if (kind === "geophysics-raster")
     return {
       ...rasterLimit,
@@ -19,7 +25,12 @@ function downloadLimit({ kind, blockProperty }) {
       ...largeCsvLimit,
       error: `This block model exceeds ${sizeLabel(largeCsvLimit)}. Export a smaller area or fewer columns.`,
     };
-  const limit = plotKinds.has(kind) ? largeCsvLimit : csvLimit;
+  const limit =
+    kind === "3d-scene" && role === "assay"
+      ? assayCsvLimit
+      : (kind === "3d-scene" && role === "companion") || plotKinds.has(kind)
+        ? largeCsvLimit
+        : csvLimit;
   return {
     ...limit,
     error: `This CSV exceeds ${sizeLabel(limit)}. Export fewer rows or columns.`,
@@ -45,14 +56,19 @@ export async function readAttachment(
   );
 }
 export async function downloadInputs(attachment, host, fetcher = fetch) {
-  const limit = downloadLimit(attachment.options);
-  const refs = [attachment];
-  if (attachment.companion) refs.push(attachment.companion);
-  return Promise.all(
-    refs.map(({ fileId, downloadUrl }) =>
-      readBytes(fileId, host, fetcher, downloadUrl, limit),
-    ),
-  );
+  // Keep geometry first, followed by the optional survey, then the assay table.
+  const read = ({ fileId, downloadUrl }, role) =>
+    readBytes(
+      fileId,
+      host,
+      fetcher,
+      downloadUrl,
+      downloadLimit(attachment.options, role),
+    );
+  const files = [read(attachment)];
+  if (attachment.companion) files.push(read(attachment.companion, "companion"));
+  if (attachment.assay) files.push(read(attachment.assay, "assay"));
+  return Promise.all(files);
 }
 async function readBytes(fileId, host, fetcher, suppliedUrl, limit) {
   if (suppliedUrl) {

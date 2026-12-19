@@ -64,6 +64,7 @@ function prepare(options, files) {
         new TextEncoder().encode(
           options.blockProperty ? BLOCKS_CSV : TRACE_CSV,
         ),
+        ...(options.assayProperty ? [new TextEncoder().encode(DEMO_CSV)] : []),
       ],
       options,
     );
@@ -119,6 +120,8 @@ function show(options, props, app, source, current) {
     const { selectedProperty } = props.blocks;
     props.onBlockSelectionChange = (block) =>
       sync(blockContext(selectedProperty, block));
+  } else if (kind === "3d-scene" && options.assayProperty) {
+    state.assayProperty = options.assayProperty;
   } else if (kind === "geophysics-raster") {
     state.band = props.band ?? 1;
   } else if (kind !== "3d-scene") {

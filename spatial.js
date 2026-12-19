@@ -9,9 +9,15 @@ import {
   calculatePropertyStats,
 } from "baselode/data/blockModelLoader.js";
 import { parseDrillholesFromRows } from "baselode/data/drillholeLoader.js";
-import { validateDrillholeDb } from "baselode/data/validateDrillholeDb.js";
+import {
+  dropUnusableSurveyRows,
+  validateDrillholeDb,
+} from "baselode/data/validateDrillholeDb.js";
 import { buildTraces } from "baselode/data/desurveyMethods.js";
-import { standardizeColumns } from "baselode/data/keying.js";
+import { createColumnStandardizer } from "baselode/data/keying.js";
+import { parseAssayHolesFromRows } from "baselode/data/unifiedLoader.js";
+import { clip } from "baselode/data/intervals.js";
+import { withMeasuredDepths } from "baselode/tool-ui/Baselode3DSceneToolUI.jsx";
 import {
   createGeophysicsRaster,
   decimateGeophysicsRaster,
@@ -21,12 +27,18 @@ import {
 import { readErs, parseErsHeader } from "baselode/data/ersLoader.js";
 import { getBaselodeToolUiSchemaContract } from "baselode/tool-ui/contractCore.js";
 import { decode } from "./attachment.js";
-import { largeCsvLimit, rasterLimit, rasterDimensions } from "./limits.js";
+import {
+  largeCsvLimit,
+  assayCsvLimit,
+  rasterLimit,
+  rasterDimensions,
+} from "./limits.js";
 import { parseCsv } from "./adapter.js";
 
-function sceneRows(file) {
-  return parseCsv(decode(file)).data.map((raw) => {
-    const row = standardizeColumns(raw);
+function sceneRows(file, limit) {
+  const standardize = createColumnStandardizer();
+  return parseCsv(decode(file), limit).data.map((raw) => {
+    const row = standardize(raw);
     if (!String(row.hole_id ?? "").trim())
       throw Error("Every row needs a hole ID.");
     row.hole_id = String(row.hole_id).trim();
@@ -42,7 +54,7 @@ function requireLocations(rows) {
     )
   )
     throw Error(
-      "Use projected easting, northing and elevation (x, y, z) for every point.",
+      "Use projected easting, northing and elevation (x, y, z) in metres for every point. Latitude and longitude alone are insufficient.",
     );
   if (new Set(rows.map((r) => r.crs).filter(Boolean)).size > 1)
     throw Error("Use one projected coordinate system for all holes.");
@@ -59,27 +71,42 @@ function traceRows(files) {
       )
     )
       throw Error("Trace order and measured depth must be numeric.");
-    return rows.map((row) => ({ ...row, order: row.order ?? row.depth }));
+    return {
+      rows: rows.map((row) => ({ ...row, order: row.order ?? row.depth })),
+    };
   }
-  const [collars, surveys] = files.map(sceneRows);
+  const collars = sceneRows(files[0]);
+  const surveys = sceneRows(files[1], largeCsvLimit);
   requireLocations(collars);
   const ids = new Set(collars.map((row) => row.hole_id.toLowerCase()));
   if (ids.size !== collars.length) throw Error("Use one collar per hole.");
-  if (surveys.some((r) => !ids.has(r.hole_id.toLowerCase()) || r.depth < 0))
+  // Blank spaces and booleans would otherwise coerce to a numeric bearing.
+  const usable = dropUnusableSurveyRows(surveys).filter(
+    ({ depth, azimuth, dip }) => [depth, azimuth, dip].every(Number.isFinite),
+  );
+  if (usable.some((r) => !ids.has(r.hole_id.toLowerCase()) || r.depth < 0))
     throw Error(
       "Check survey hole IDs and measured depths against the collars.",
     );
+  if (!usable.length)
+    throw Error(
+      "No usable survey stations. Supply depth, azimuth and dip together.",
+    );
   const { issues } = validateDrillholeDb(
-    { collar: collars, survey: surveys },
+    { collar: collars, survey: usable },
     { allowFullCircle: true },
   );
   const invalid = issues.find((i) => i.severity === "error");
   if (invalid) throw Error(invalid.message);
-  return buildTraces(collars, surveys, { step: null });
+  return {
+    rows: buildTraces(collars, usable, { step: null }),
+    collarCount: collars.length,
+    skippedRows: surveys.length - usable.length,
+  };
 }
 
 function sceneBlocks(files, options) {
-  if (files.length !== 1 || options.holes)
+  if (files.length !== 1 || options.holes || options.assayProperty)
     throw Error("Use a single block model CSV without drillhole options.");
   const rows = parseCsv(decode(files[0]), largeCsvLimit).data;
   const { data, properties } = parseBlockModelFromRows(rows);
@@ -108,36 +135,112 @@ function sceneBlocks(files, options) {
   };
 }
 
-function sceneDrillholes(files, options) {
-  const traces = parseDrillholesFromRows(traceRows(files));
-  const holes = options.holes
-    ? traces.holes.filter((h) => options.holes.includes(h.id))
-    : traces.holes;
-  if (options.holes?.some((id) => !holes.some((h) => h.id === id)))
-    throw Error(
-      "Check the requested hole IDs against the trace or collar table.",
+function assayOptions(file, property, holes) {
+  const standardize = createColumnStandardizer({ from_m: "from", to_m: "to" });
+  const intervalField = (name) =>
+    ["hole_id", "from", "to"].includes(
+      Object.keys(standardize({ [name]: true }))[0],
     );
+  const { data, meta } = parseCsv(
+    decode(file),
+    assayCsvLimit,
+    (name) => name === property || intervalField(name),
+  );
   if (
-    !holes.length ||
-    holes.some(
-      (h) =>
-        h.points.length < 2 ||
-        !h.points.some(
-          (p) =>
-            p.x !== h.points[0].x ||
-            p.y !== h.points[0].y ||
-            p.z !== h.points[0].z,
-        ),
-    )
+    !meta.fields.includes(property) ||
+    intervalField(property) ||
+    property === "__HAS_ASSAY__"
   )
+    throw Error("Choose the exact numeric grade header in the assay CSV.");
+
+  const traces = new Map(
+    withMeasuredDepths(holes).map((h) => [h.id.toLowerCase(), h]),
+  );
+  if (traces.size !== holes.length)
+    throw Error("Assay colouring needs distinct hole IDs, ignoring case.");
+  const rows = [];
+  for (const raw of data) {
+    const value = raw[property];
+    if (value == null || String(value).trim() === "") continue;
+    const { hole_id, from, to } = standardize(raw);
+    if (!String(hole_id ?? "").trim())
+      throw Error("Each assay needs a hole ID.");
+    const id = String(hole_id).trim().toLowerCase();
+    if (!traces.has(id)) continue;
+    if (![from, to, value].every(Number.isFinite) || from < 0 || to <= from)
+      throw Error("Use numeric grades and valid from and to depths in metres.");
+    rows.push({ hole_id: id, from, to, value });
+  }
+
+  // Only values on the displayed traces should contribute to Baselode's colour scale.
+  const intervals = new Map();
+  for (const { holeId, points } of parseAssayHolesFromRows(rows)) {
+    const hole = traces.get(holeId);
+    if (hole.points.some((p, i) => i && p.md < hole.points[i - 1].md))
+      throw Error(
+        "Order the trace by increasing measured depth before colouring.",
+      );
+    const visible = clip(points, hole.points[0].md, hole.points.at(-1).md);
+    if (visible.length)
+      intervals.set(
+        hole.id,
+        visible.map(({ from, to, value }) => ({ from, to, value })),
+      );
+  }
+  if (!intervals.size)
     throw Error(
-      "Each hole needs at least two different trace points. For collars, attach the survey CSV too.",
+      "No numeric assays match these drillhole IDs and measured depths.",
     );
   return {
-    title: "Drillhole scene",
-    subtitle: holes.length === 1 ? "1 hole" : holes.length + " holes",
-    drillholes: { holes },
+    selectedAssayVariable: property,
+    assayIntervalsByHole: Object.fromEntries(intervals),
   };
+}
+
+function hasTrace({ points }) {
+  const first = points[0];
+  return points.some(
+    (p) => p.x !== first.x || p.y !== first.y || p.z !== first.z,
+  );
+}
+
+function sceneDrillholes(files, options) {
+  const { assayProperty } = options;
+  if (assayProperty && files.length < 2)
+    throw Error("Attach an assay CSV alongside the drillhole files.");
+  const { rows, collarCount, skippedRows } = traceRows(
+    assayProperty ? files.slice(0, -1) : files,
+  );
+  const traces = parseDrillholesFromRows(rows).holes;
+  const selected = options.holes
+    ? traces.filter((h) => options.holes.includes(h.id))
+    : traces;
+  const holes = selected.filter(hasTrace);
+  if (options.holes?.some((id) => !holes.some((h) => h.id === id)))
+    throw Error(
+      "Check the requested hole IDs. Each needs a usable trace with two distinct points.",
+    );
+  if (!holes.length || (!collarCount && holes.length !== selected.length))
+    throw Error(
+      "Each hole needs at least two different trace points. For collars, attach a survey with depth, azimuth and dip.",
+    );
+  const labels = [holes.length === 1 ? "1 hole" : holes.length + " holes"];
+  const drillholes = { holes };
+  if (assayProperty) {
+    drillholes.options = assayOptions(files.at(-1), assayProperty, holes);
+    labels.push(assayProperty);
+  }
+  if (skippedRows)
+    labels.push(
+      skippedRows === 1
+        ? "1 incomplete survey row skipped"
+        : skippedRows + " incomplete survey rows skipped",
+    );
+  if (!options.holes && collarCount > holes.length) {
+    const omitted = collarCount - holes.length;
+    labels.push(omitted === 1 ? "1 hole omitted" : omitted + " holes omitted");
+  }
+  return { title: "Drillhole scene", subtitle: labels.join(" · "), drillholes };
 }
 
 export function sceneProps(files, options = {}) {
