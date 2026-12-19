@@ -19,7 +19,7 @@ import {
   sceneProps,
   rasterProps,
 } from "./adapter.generated.js";
-import { readAttachment, downloadInputs } from "./attachment.js";
+import { decode, readAttachment, downloadInputs } from "./attachment.js";
 const csv = readFileSync("demo.csv", "utf8");
 const tracks = ["lithology", "Au_gpt", "Cu_pct"];
 test("Only the requested hole reaches the widget", async () => {
@@ -96,6 +96,10 @@ test("HTTP MCP handshake, resource, demo, simulated attachment and follow-up", a
     }),
   );
   const [tool] = (await client.listTools()).tools;
+  assert.match(
+    tool.description,
+    /5,000 data rows, 40 columns and 512,000 bytes/,
+  );
   assert.deepEqual(tool._meta["openai/fileParams"], ["file"]);
   assert.deepEqual(tool.inputSchema.properties.file.required.sort(), [
     "download_url",
@@ -123,6 +127,7 @@ test("HTTP MCP handshake, resource, demo, simulated attachment and follow-up", a
     "tool-ui-21f2f502f5a79ca8",
     "tool-ui-2bffba6afa8cd99c",
     "tool-ui-20575bee187d07b2",
+    "tool-ui-c13c7acaeb6c5161",
   ]) {
     const uri = `ui://baselode/${version}.html`;
     const [cached] = (await client.readResource({ uri })).contents;
@@ -325,7 +330,7 @@ test("Expired supplied link is refreshed once", async () => {
   assert.deepEqual(seen, ["/old", "/fresh"]);
 });
 
-test("Analytics tools forward attachment options and require exact CSV headers", async (t) => {
+test("All five analytics tools accept 50,000 rows and keep only the requested columns", async (t) => {
   const client = new Client({ name: "plot-test", version: "1" });
   t.after(() => client.close());
   await client.connect(
@@ -334,11 +339,34 @@ test("Analytics tools forward attachment options and require exact CSV headers",
     }),
   );
   const plots = await checkPlots(client, (await client.listTools()).tools);
-  const sample = readFileSync("plots.csv", "utf8");
+  const [header, first] = readFileSync("plots.csv", "utf8").split(/\r?\n/);
+  const sample =
+    header + "\n" + (first + "\n").repeat(49999) + '"Ore, West",2,3,10,20,70';
+  const last = {
+    lithology: "Ore, West",
+    Au_gpt: 2,
+    Cu_pct: 3,
+    Quartz: 10,
+    Feldspar: 20,
+    Mica: 70,
+  };
+  assert.ok(sample.length > 512000);
   for (const options of plots) {
-    const props = plotProps(sample, options);
-    assert.equal(props.rows.length, 12);
-    assert.equal(props.rows[0].Au_gpt, 0.12);
+    const [file] = await downloadInputs(
+      { options, fileId: testFile.file_id, downloadUrl: testFile.download_url },
+      undefined,
+      async () => new Response(sample),
+    );
+    const props = plotProps(decode(file), options);
+    assert.equal(props.rows.length, 50000);
+    assert.deepEqual(
+      props.rows.at(-1),
+      Object.fromEntries(
+        Object.entries(last).filter(([name]) =>
+          Object.values(options).includes(name),
+        ),
+      ),
+    );
     assert.throws(() => plotProps("bad\n123", options), /Choose columns/);
   }
   const missing = await client.callTool({
@@ -571,9 +599,8 @@ test("Block uploads preserve all 50,000 rows and reject row 50,001 instead of tr
   );
 });
 
-test("16 MiB applies to block files, including refreshed links and streamed responses", async () => {
+test("Block and plot downloads enforce 16 MiB on refreshed links and streams", async () => {
   const ref = {
-    options: blockOptions,
     fileId: testFile.file_id,
     downloadUrl: testFile.download_url,
   };
@@ -592,19 +619,21 @@ test("16 MiB applies to block files, including refreshed links and streamed resp
   const fresh = {
     getFileDownloadUrl: async () => testFile.download_url + "?new=1",
   };
-  const [file] = await downloadInputs(ref, fresh, async (url) =>
-    url.search ? streamed(false) : new Response(null, { status: 403 }),
-  );
-  assert.equal(file.length, 16 * 1024 * 1024);
-  await assert.rejects(
-    downloadInputs(ref, undefined, async () => streamed(true)),
-    /block model exceeds 16 MiB/,
-  );
   for (const options of [
-    {},
-    { kind: "3d-scene" },
-    { kind: "scatter-plot", blockProperty: "Au_gpt" },
+    blockOptions,
+    { kind: "histogram-plot", prop: "CU" },
   ]) {
+    const input = { ...ref, options };
+    const [file] = await downloadInputs(input, fresh, async (url) =>
+      url.search ? streamed(false) : new Response(null, { status: 403 }),
+    );
+    assert.equal(file.length, 16 * 1024 * 1024);
+    await assert.rejects(
+      downloadInputs(input, undefined, async () => streamed(true)),
+      /exceeds 16 MiB/,
+    );
+  }
+  for (const options of [{}, { kind: "3d-scene" }, { kind: "strip-log" }]) {
     await assert.rejects(
       downloadInputs(
         { ...ref, options },
@@ -615,16 +644,17 @@ test("16 MiB applies to block files, including refreshed links and streamed resp
     );
   }
 });
-test("The higher row limit is exclusive to block models and retains the column limit", async () => {
+test("Drillholes retain their row limit and the column limit covers the entire CSV", async () => {
   const traces = bytes("hole_id,x,y,z\n" + "BH1,50,50,50\n".repeat(5001));
   assert.throws(() => sceneProps([traces]), /5,000 data rows/);
   assert.throws(
-    () =>
-      plotProps("Au_gpt\n" + "0.2\n".repeat(5001), {
-        kind: "histogram-plot",
-        prop: "Au_gpt",
-      }),
+    () => stripLog("hole_id,from_m,to_m,CU\n" + "DDH001,0,1,2\n".repeat(5001)),
     /5,000 data rows/,
+  );
+  const histogram = { kind: "histogram-plot", prop: "Au_gpt" };
+  assert.throws(
+    () => plotProps("Au_gpt\n" + "0.2\n".repeat(50001), histogram),
+    /50,000 data rows/,
   );
   const model = (extra) =>
     bytes(
@@ -635,6 +665,10 @@ test("The higher row limit is exclusive to block models and retains the column l
     );
   assert.equal(sceneProps([model(33)], blockOptions).blocks.data.length, 1);
   assert.throws(() => sceneProps([model(34)], blockOptions), /40 columns/);
+  assert.deepEqual(plotProps(decode(model(33)), histogram).rows, [
+    { Au_gpt: 0.32 },
+  ]);
+  assert.throws(() => plotProps(decode(model(34)), histogram), /40 columns/);
   for (const invalid of [{ survey_file: testFile }, { holes: ["BH1"] }]) {
     const r = await result({
       source: "attachment",

@@ -21,6 +21,7 @@ import {
 import { readErs, parseErsHeader } from "baselode/data/ersLoader.js";
 import { getBaselodeToolUiSchemaContract } from "baselode/tool-ui/contractCore.js";
 import { decode } from "./attachment.js";
+import { largeCsvLimit, rasterLimit, rasterDimensions } from "./limits.js";
 import { parseCsv } from "./adapter.js";
 
 function sceneRows(file) {
@@ -80,7 +81,7 @@ function traceRows(files) {
 function sceneBlocks(files, options) {
   if (files.length !== 1 || options.holes)
     throw Error("Use a single block model CSV without drillhole options.");
-  const rows = parseCsv(decode(files[0]), 50000).data;
+  const rows = parseCsv(decode(files[0]), largeCsvLimit).data;
   const { data, properties } = parseBlockModelFromRows(rows);
   const selectedProperty = options.blockProperty;
   if (
@@ -153,17 +154,15 @@ export function sceneProps(files, options = {}) {
   });
 }
 
-const maxCells = 160000;
+const maxCells = rasterLimit.displayCells;
 function checkDimensions(width, height, bands) {
   if (
     ![width, height, bands].every((n) => Number.isSafeInteger(n) && n > 0) ||
-    bands > 16 ||
-    width * height * bands > 16000000 ||
-    Math.max(width, height) > 16384
+    bands > rasterLimit.bands ||
+    width * height * bands > rasterLimit.cells ||
+    Math.max(width, height) > rasterLimit.side
   )
-    throw Error(
-      "Use a raster with up to 16 bands, 16 million total cells and 16,384 cells per side.",
-    );
+    throw Error(`Use a raster with up to ${rasterDimensions}.`);
 }
 function textRaster(bytes) {
   const text = decode(bytes).trim();

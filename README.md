@@ -37,10 +37,19 @@ All eight views start inline by default. In supported ChatGPT clients, choose **
 
 ### Input formats
 
-- Strip logs, analytics, drillhole traces, collars and surveys use UTF-8 CSV. Each of these tables is limited to 512,000 bytes, 5,000 rows and 40 columns per file. Strip logs need a hole ID and measured depth intervals in metres. The adapter recognises from_m and to_m. Analytics take exact headers. A row is an observation, so group and measurement fields should appear on the same row.
+| View | Maximum file size | Maximum data rows | Maximum columns |
+| --- | ---: | ---: | ---: |
+| Histogram, box, violin, scatter and ternary plots | 16 MiB | 50,000 | 40 |
+| 3D block model | 16 MiB | 50,000 blocks | 40 |
+| Strip logs, 3D traces, collars and surveys | 512,000 bytes | 5,000 | 40 |
+
+The limits apply to each UTF-8 CSV separately. The header and empty lines do not count as data rows. All columns count, including unused ones. Baselode rejects oversized tables without sampling or truncating them. Export fewer columns or a smaller area if needed. Raster grids have separate limits below.
+
+- Analytics can reuse a block model CSV. Ask for a histogram of `CU` if that is the exact copper header. Keep grouping and measurement fields on the same row. A histogram counts each measured row once, so sub-blocks of different sizes have equal weight.
+- Strip logs need a hole ID and measured depth intervals in metres. The adapter recognises from_m and to_m.
 - For desurveyed 3D traces use hole_id, x, y and z in one projected coordinate system. Sorting uses order, then measured depth (md), then file order. Each hole needs at least two distinct points. Use holes to filter by exact ID. Ask for orbit or fly controls.
 - For collar and survey pairs, attach both CSVs to the same chat message. Use collars.csv as file (hole_id, easting, northing, elevation) and surveys.csv as survey_file (hole_id, depth, azimuth, dip). Dips are negative down. Baselode uses minimum curvature at survey stations. Only surveyed holes produce traces. The adapter does not invent end depths.
-- A 3D block model accepts one UTF-8 CSV with up to **50,000 blocks**, **40 columns** and **16 MiB**. The header and blank lines do not count as blocks. Use centre coordinates x, y, z, positive sizes dx, dy, dz and a populated attribute. For blocks.csv ask to colour by Au_gpt. The tool uses blockProperty for the exact column name. Larger models are rejected without truncation. To reduce the size, export a smaller area or omit unused attributes. Scattered blocks expose more faces and can need considerably more memory than a solid grid.
+- For a 3D block model, use one CSV with centre coordinates x, y, z, positive sizes dx, dy, dz and a populated attribute. For blocks.csv ask to colour by Au_gpt. The tool uses blockProperty for the exact column name. Scattered blocks expose more faces and can need considerably more memory than a solid grid.
 - Geophysics accepts GeoTIFF bytes, Baselode raster JSON, a rectangular numeric CSV grid without headers, or an ER Mapper header in file with its binary in data_file. A grid CSV has pixel coordinates. Grid XYZ point samples before plotting. JSON can be an array, a Baselode raster payload or an object containing raster. Band numbers start at one. The native viewer exposes palette, stretch and hillshade controls. File types available for upload depend on the ChatGPT client.
 - Each raster file is limited to 16 MiB. Inputs support up to 16 bands, 16 million cells total and 16,384 cells per side. Baselode reduces larger grids to at most 160,000 displayed cells per band using area means. Display values can differ from full-resolution values.
 - The demo trace, collar, survey and block files are synthetic. magnetics.json is a snapshot of the synthetic example and preset from Baselode's demo-viewer-react/app/src/pages/GeophysicsRaster.jsx. The JSON attachment uses its raster only. Ask for display options explicitly.
