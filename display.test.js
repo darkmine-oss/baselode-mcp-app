@@ -169,4 +169,7 @@ test("fullscreen sizing settles at fractional zoom when controls change", () => 
       assert.equal(height, expected);
     }
   }
+  // Horizontal scrolling takes space inside the same outer frame.
+  frame.clientHeight = 1125;
+  assert.equal(viewerHeight(frame, box(height + 240.5), viewer), 884);
 });

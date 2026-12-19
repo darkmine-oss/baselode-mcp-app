@@ -105,7 +105,8 @@ export function viewerHeight(frame, content, viewer) {
   // Keep fractional CSS pixels until the final subtraction. Rounding each
   // box can make ResizeObserver alternate between two heights at page zoom.
   const height = (element) => element.getBoundingClientRect().height;
-  const available = height(frame);
+  // A horizontal scrollbar reduces the usable height inside the frame.
+  const available = Math.min(height(frame), frame.clientHeight);
   if (!plot || !available) return;
   const extraRows = tracks ? height(tracks) - height(plot.parentElement) : 0;
   const plotHeight = height(plot);
