@@ -59,7 +59,19 @@ const { outputFiles } = await build({
 const get = (ext) => outputFiles.find((f) => f.path.endsWith(ext)).text;
 const dir = "dist/assets";
 mkdirSync(dir, { recursive: true });
-copyFileSync("data-use.html", dir + "/data-use.html");
+for (const file of [
+  "data-use.html",
+  "information.css",
+  "privacy.html",
+  "terms.html",
+  "support.html",
+])
+  copyFileSync(file, dir + "/" + file);
+// Only these synthetic fixtures are public. Fetch them on demand.
+mkdirSync(dir + "/examples", { recursive: true });
+copyFileSync("demo.csv", dir + "/examples/intervals.csv");
+copyFileSync("traces.csv", dir + "/examples/traces.csv");
+copyFileSync("plots.csv", dir + "/examples/plots.csv");
 copyFileSync("assets/baselode.png", dir + "/baselode.png");
 // Cached widget HTML requires the exact bytes referenced by its integrity hash.
 const releasedAssets = new Set([

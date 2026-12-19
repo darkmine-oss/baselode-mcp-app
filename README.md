@@ -4,7 +4,7 @@ This MCP App exposes eight read-only Baselode tools at `/mcp`. Darkmine Pty Ltd 
 
 ## Attachment access
 
-The Baselode viewer reads files directly from ChatGPT and creates visualisations in the browser. The [data-use note](https://baselode.darkmine.workers.dev/data-use) explains this to users.
+The Baselode viewer reads files directly from ChatGPT and creates visualisations in the browser. The [data-use note](https://baselode.darkmine.workers.dev/data-use) explains this to users. The [privacy policy](https://baselode.darkmine.workers.dev/privacy), [terms of use](https://baselode.darkmine.workers.dev/terms) and [support page](https://baselode.darkmine.workers.dev/support) are served by the same Worker.
 
 ChatGPT sends the Baselode MCP server temporary links, file IDs, optional names and MIME types, and view settings such as hole IDs and column names. The server forwards links and IDs in widget-only result metadata without reading or storing the files. The viewer omits credentials and rejects redirects. Missing links and HTTP 401 or 403 responses can trigger a fresh link request. A failed request displays an error and never substitutes demo data.
 
@@ -79,7 +79,7 @@ Git includes the synthetic CSV and raster inputs used by the demos and tests. Th
 
 ## Deploy on your Cloudflare account
 
-Build the app first, then check the account and run a dry run.
+Build the app first, then check the account and run a dry run. For an existing deployment, restore the previously released widget files listed in `build.js` to `dist/assets/` before deploying. Verify the SHA-384 prefix in each filename against its contents. Older chats can still need those exact bytes.
 
 ```sh
 npx wrangler login
@@ -101,9 +101,27 @@ npm run probe -- https://YOUR-WORKER.workers.dev/mcp
 
 In ChatGPT Plugins choose **Add custom MCP server**, enter that same URL including /mcp, and select **No authentication**. A GET to /mcp returns 405 by design. The root URL displays the demo. If an archive is preferred, run `python3 package-inline.py https://YOUR-WORKER.workers.dev/mcp` and upload the resulting baselode-inline.zip. The archive connects to the deployed Worker.
 
-Choose **Upload plugin archive** to test the packaged listing. It sets the developer to Darkmine Pty Ltd, the website to [darkmine.ai](https://darkmine.ai) and the category to **Data & Analytics**. The archive and the MCP server share the original logo from `assets/baselode.png`. Deploying the Worker does not edit an existing custom listing. For public submissions, [OpenAI uses the selected verified developer identity](https://developers.openai.com/plugins/deploy/submission) for the displayed name.
+Choose **Upload plugin archive** to test the listing. The manifest names Darkmine Pty Ltd, links to [darkmine.ai](https://darkmine.ai) and sets **Data & Analytics**. A private install can still display the installing account. The archive and the MCP server share the logo from `assets/baselode.png`. Deploying the Worker does not edit an existing custom listing. For public submissions, [OpenAI uses the selected verified developer identity](https://developers.openai.com/plugins/deploy/submission) for the displayed name.
 
 Start a new chat with the plugin selected. Ask “Use the synthetic demo to plot DDH001 with lithology, Au_gpt and Cu_pct.” Then attach `demo.csv` and ask “Show DDH002 from the attached CSV.” Try a depth range of 0 to 10 metres with the same file.
+
+## Prepare the directory package
+
+Run the [OpenAI submission checks](https://developers.openai.com/plugins/deploy/submission) against the intended production HTTPS endpoint. Changing a connected server URL later can require support. The same origin serves the viewer, support and policy pages and synthetic review CSVs.
+
+```sh
+mkdir -p outputs/submission
+python3 package-inline.py https://baselode.darkmine.workers.dev/mcp --output outputs/submission/baselode-$(node -p "require('./package.json').version").zip
+```
+
+The ZIP contains only the root `plugin.json`, `mcp.json` and the Baselode logo. OpenAI requires the server’s `extensions.com.openai.auth.type` to be `none` for this public endpoint. The base Agent Plugins schema does not describe this OpenAI extension. The [OpenAI authentication instructions](https://developers.openai.com/plugins/deploy/submission#configure-authentication-for-submission) apply when uploading.
+
+1. Approve the policy and support copy, deploy the reviewed build and check the public links, including the source repository, without signing in. Download the three synthetic CSVs linked from `/support` and confirm the published content matches the reviewed build. No private data belongs in the ZIP or public assets.
+2. Run `npm run probe -- https://baselode.darkmine.workers.dev/mcp`. Refresh the custom connection. In fresh ChatGPT conversations on desktop and mobile, run the prompts in `review-cases.json`. Confirm each expected tool and visible result, including the cases where no tool should run. Check both themes, fullscreen where offered, and block selection follow-up. Use only synthetic examples in the video.
+3. In [OpenAI Plugins](https://platform.openai.com/plugins), choose the owning organisation and project and the verified Darkmine Pty Ltd identity. Upload the ZIP as a draft. Inspect the listing and the single remote server under MCPs. No reviewer account or login is needed.
+4. In Connect, use the portal’s challenge for this host. Set the Worker binding `OPENAI_APPS_CHALLENGE` to the exact single token using the Cloudflare dashboard or the interactive `npx wrangler secret put OPENAI_APPS_CHALLENGE` prompt. [Cloudflare immediately deploys a new version](https://developers.cloudflare.com/workers/configuration/secrets/) when the command runs. The token is public at `/.well-known/openai-apps-challenge` and belongs outside source control and the archive. Confirm the plain-text response matches exactly and select Verify Domain.
+5. Check the scan for all eight tools. All are read-only previews of the supplied data or packaged examples. They cannot modify files or contact arbitrary destinations. The viewer embeds no external frames. Resolve required findings before submitting.
+6. In Review details, confirm the five positive and three negative cases and release notes. Imported cases are edited in the source package. Provide a reviewer-accessible walkthrough URL in the portal or pass `--recording-url` when building the ZIP. Check the recording without signing in. Review country availability and policy attestations before submitting. Publication is a separate action after approval.
 
 ## Rate limits
 
@@ -118,11 +136,11 @@ The subject is a client hint. Every request also uses the IP counter, even when 
 
 The Worker returns HTTP 429 when a limit is reached and HTTP 503 if a required check is unavailable. Both include `Retry-After: 60`. [Cloudflare’s counters](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) are approximate. Blocked requests still invoke the Worker and count towards its request allowance.
 
-Keep the public binding definitions and thresholds in `wrangler.jsonc`. Use distinct numeric namespace IDs for independent deployments in the same account. Keep deployment tokens in the CI secret store or use Wrangler login. Use [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/) for sensitive runtime values. This app needs no runtime secret.
+Keep the public binding definitions and thresholds in `wrangler.jsonc`. Use distinct numeric namespace IDs for independent deployments in the same account. Keep deployment tokens in the CI secret store or use Wrangler login. Use [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/) for sensitive runtime values. MCP viewing needs no runtime secret. The optional domain verification binding is used only by the challenge route.
 
 ## Free plan assessment
 
-The public endpoint is unauthenticated. Check the current [Worker limits](https://developers.cloudflare.com/workers/platform/limits/) and [static asset billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) for your account. Only MCP requests run the Worker. The JavaScript, CSS and data-use page are static assets. The local benchmark cannot establish production CPU or billing. Check CPU time, request volume and exceeded resources under Workers & Pages → baselode → Metrics.
+The public endpoint is unauthenticated. Check the current [Worker limits](https://developers.cloudflare.com/workers/platform/limits/) and [static asset billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) for your account. The MCP and verification routes run the Worker. The JavaScript, CSS, public information pages and example files are static assets. The local benchmark cannot establish production CPU or billing. Check CPU time, request volume and exceeded resources under Workers & Pages → baselode → Metrics.
 
 ## Rebuild and test
 

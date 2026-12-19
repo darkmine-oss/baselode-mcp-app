@@ -24,6 +24,7 @@ export function resource(origin, requestedUri = uri) {
         text: widgetHtml(origin),
         _meta: {
           ui: {
+            domain: origin,
             csp: {
               connectDomains: [
                 "https://*.oaiusercontent.com",
