@@ -128,6 +128,7 @@ test("HTTP MCP handshake, resource, demo, simulated attachment and follow-up", a
     "tool-ui-2bffba6afa8cd99c",
     "tool-ui-20575bee187d07b2",
     "tool-ui-c13c7acaeb6c5161",
+    "tool-ui-71c56bdfc07b705d",
     "tool-ui-3db449df5c9c8049",
   ]) {
     const uri = `ui://baselode/${version}.html`;
@@ -468,6 +469,31 @@ test("Incomplete survey rows and holes without a trace do not hide valid holes",
   );
 });
 
+test("Signed CSV numbers reach the survey and assay inputs without coercing blanks or booleans", () => {
+  const header = "hole_id,depth,azimuth,dip\n";
+  const stations = bytes(
+    header +
+      "DDH001,0,0,-90\nDDH001,+10,+45,-65\nDDH001,20,false,-60\nDDH001,50,0,-90",
+  );
+  const assay = bytes("hole_id,from,to,Cu\nDDH001,+2,+15,+1.5");
+  const scene = sceneProps([collars, stations, assay], { assayProperty: "Cu" });
+  assert.deepEqual(
+    scene.drillholes.holes[0].points.map((p) => p.md),
+    [0, 10, 50],
+  );
+  assert.match(scene.subtitle, /1 incomplete survey row/);
+  assert.deepEqual(scene.drillholes.options.assayIntervalsByHole.DDH001, [
+    { from: 2, to: 15, value: 1.5 },
+  ]);
+  assert.throws(
+    () =>
+      sceneProps([traces, bytes("hole_id,from,to,Cu\nDDH001,0,5,true")], {
+        assayProperty: "Cu",
+      }),
+    /numeric grades/,
+  );
+});
+
 test("Both 3D input paths forward selected assay intervals and keep native scale defaults", () => {
   for (const files of [[traces], [collars, surveys]]) {
     const scene = sceneProps([...files, bytes(csv)], {
@@ -502,6 +528,22 @@ test("Both 3D input paths forward selected assay intervals and keep native scale
   );
   assert.throws(() => colour(header + "OTHER,1,2,10"), /No numeric assays/);
   assert.throws(() => colour(header + "DDH001,,2,10"), /valid from/);
+});
+
+test("Filtering by hole cannot hide an ambiguous case-insensitive assay match", () => {
+  const tracesWithAliases = bytes(
+    "hole_id,x,y,z,md\n" +
+      "A,0,0,0,0\nA,0,0,-50,50\na,10,0,0,0\na,10,0,-50,50\n" +
+      "B,20,0,0,0\nB,20,0,-50,50",
+  );
+  const assays = bytes("hole_id,from,to,Cu\na,0,50,99\nb,0,50,2");
+  const colour = (holes) =>
+    sceneProps([tracesWithAliases, assays], { assayProperty: "Cu", holes });
+  for (const ids of [undefined, ["A"], ["a"]])
+    assert.throws(() => colour(ids), /distinct hole IDs/);
+  assert.deepEqual(colour(["B"]).drillholes.options.assayIntervalsByHole, {
+    B: [{ from: 0, to: 50, value: 2 }],
+  });
 });
 
 test("The larger CSV limits apply to 3D surveys and wide assay files only", async () => {
@@ -621,6 +663,7 @@ test("Spatial MCP calls hand private file references to the widget and support d
     });
   for (const args of [
     { assay_file: testFile },
+    { assay_file: testFile, assayProperty: "  " },
     { assayProperty: "Cu_pct" },
     { assay_file: testFile, assayProperty: "Cu_pct", blockProperty: "Cu_pct" },
   ]) {
@@ -628,6 +671,13 @@ test("Spatial MCP calls hand private file references to the widget and support d
     assert.ok(r.isError);
     assert.equal(r._meta, undefined);
   }
+  const exact = await call({ assay_file: testFile, assayProperty: " Au" });
+  const grades = bytes("hole_id,from,to,Au, Au\nDDH001,0,1,1,99");
+  const selected = sceneProps([traces, grades], exact._meta.attachment.options);
+  assert.equal(
+    selected.drillholes.options.assayIntervalsByHole.DDH001[0].value,
+    99,
+  );
   const uploaded = await call({
     assay_file: {
       ...testFile,

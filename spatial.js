@@ -15,6 +15,7 @@ import {
 } from "baselode/data/validateDrillholeDb.js";
 import { buildTraces } from "baselode/data/desurveyMethods.js";
 import { createColumnStandardizer } from "baselode/data/keying.js";
+import { toFiniteNumber } from "baselode/data/csvRowUtils.js";
 import { parseAssayHolesFromRows } from "baselode/data/unifiedLoader.js";
 import { clip } from "baselode/data/intervals.js";
 import { withMeasuredDepths } from "baselode/tool-ui/Baselode3DSceneToolUI.jsx";
@@ -35,6 +36,14 @@ import {
 } from "./limits.js";
 import { parseCsv } from "./adapter.js";
 
+// Papa Parse leaves a leading plus sign as text. Only convert numeric fields,
+// preserving identifiers, blank cells and booleans for their existing checks.
+function sceneNumber(value) {
+  return typeof value === "string" && value.trimStart().startsWith("+")
+    ? toFiniteNumber(value, value)
+    : value;
+}
+
 function sceneRows(file, limit) {
   const standardize = createColumnStandardizer();
   return parseCsv(decode(file), limit).data.map((raw) => {
@@ -42,6 +51,16 @@ function sceneRows(file, limit) {
     if (!String(row.hole_id ?? "").trim())
       throw Error("Every row needs a hole ID.");
     row.hole_id = String(row.hole_id).trim();
+    for (const key of [
+      "easting",
+      "northing",
+      "elevation",
+      "depth",
+      "order",
+      "azimuth",
+      "dip",
+    ])
+      if (typeof row[key] === "string") row[key] = sceneNumber(row[key]);
     return row;
   });
 }
@@ -135,7 +154,7 @@ function sceneBlocks(files, options) {
   };
 }
 
-function assayOptions(file, property, holes) {
+function assayOptions(file, property, holes, allHoles) {
   const standardize = createColumnStandardizer({ from_m: "from", to_m: "to" });
   const intervalField = (name) =>
     ["hole_id", "from", "to"].includes(
@@ -156,17 +175,23 @@ function assayOptions(file, property, holes) {
   const traces = new Map(
     withMeasuredDepths(holes).map((h) => [h.id.toLowerCase(), h]),
   );
-  if (traces.size !== holes.length)
-    throw Error("Assay colouring needs distinct hole IDs, ignoring case.");
+  // A filter must not hide a second trace with the same case-insensitive ID.
+  for (const { id } of allHoles) {
+    const match = traces.get(id.toLowerCase());
+    if (match && match.id !== id)
+      throw Error("Assay colouring needs distinct hole IDs, ignoring case.");
+  }
   const rows = [];
   for (const raw of data) {
-    const value = raw[property];
+    const value = sceneNumber(raw[property]);
     if (value == null || String(value).trim() === "") continue;
-    const { hole_id, from, to } = standardize(raw);
-    if (!String(hole_id ?? "").trim())
+    const row = standardize(raw);
+    if (!String(row.hole_id ?? "").trim())
       throw Error("Each assay needs a hole ID.");
-    const id = String(hole_id).trim().toLowerCase();
+    const id = String(row.hole_id).trim().toLowerCase();
     if (!traces.has(id)) continue;
+    const from = sceneNumber(row.from);
+    const to = sceneNumber(row.to);
     if (![from, to, value].every(Number.isFinite) || from < 0 || to <= from)
       throw Error("Use numeric grades and valid from and to depths in metres.");
     rows.push({ hole_id: id, from, to, value });
@@ -227,7 +252,12 @@ function sceneDrillholes(files, options) {
   const labels = [holes.length === 1 ? "1 hole" : holes.length + " holes"];
   const drillholes = { holes };
   if (assayProperty) {
-    drillholes.options = assayOptions(files.at(-1), assayProperty, holes);
+    drillholes.options = assayOptions(
+      files.at(-1),
+      assayProperty,
+      holes,
+      traces,
+    );
     labels.push(assayProperty);
   }
   if (skippedRows)

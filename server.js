@@ -92,8 +92,7 @@ const spatialTools = [
       blockProperty: z.string().min(1).optional(),
       assayProperty: z
         .string()
-        .trim()
-        .min(1)
+        .regex(/\S/)
         .optional()
         .describe(
           `Exact numeric grade header in assay_file (hole_id, from, to, grade). Up to ${csvLimits(assayCsvLimit)}. For the demo use Au_gpt or Cu_pct without a file.`,
@@ -213,6 +212,7 @@ export default {
     // ChatGPT may still resolve a URI from a cached tool descriptor.
     const widgetUris = new Set([
       uri,
+      "ui://baselode/tool-ui-71c56bdfc07b705d.html",
       "ui://baselode/tool-ui-3db449df5c9c8049.html",
       "ui://baselode/tool-ui-c13c7acaeb6c5161.html",
       "ui://baselode/tool-ui-20575bee187d07b2.html",
