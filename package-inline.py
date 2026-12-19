@@ -33,7 +33,7 @@ if not public_https(args.url):
     parser.error("Use an HTTPS URL without embedded credentials.")
 url = urlsplit(args.url)
 if url.query or url.fragment or url.path != "/mcp":
-    parser.error("Use the public HTTPS MCP URL ending in /mcp without credentials, query or fragment.")
+    parser.error("Use the public HTTPS MCP URL ending in /mcp without credentials, query, or fragment.")
 origin = f"https://{url.netloc}"
 root = Path(__file__).resolve().parent
 package = json.loads((root / "package.json").read_text(encoding="utf-8"))
@@ -41,11 +41,13 @@ logo = "assets/baselode.png"
 description = (
     "Explore 3D drillholes and block models, geophysics rasters, strip logs, "
     "scatter plots, histograms, box plots, violin plots, and ternary plots. "
-    "Geoscientists can attach CSVs or raster files, colour drillholes by assay grade "
-    "and inspect individual blocks. Selecting a block shares its attributes with ChatGPT. "
+    "Geoscientists can attach CSVs or raster files, colour drillholes by assay grade, "
+    "and inspect individual blocks. When you select a block, the Baselode viewer widget "
+    "shares the block’s coordinates, dimensions, and attributes with ChatGPT. "
+    "The widget does not send this data to the Baselode MCP Server. "
     "3D views require WebGL 2. File limits vary by view.\n\n"
     "Baselode Plugin uses the ChatGPT MCP Apps Architecture. "
-    f"Read how attachments work at {origin}/data-use\n\n"
+    f"Read how attachments work at {origin}/privacy\n\n"
     "Licensed under the GNU GPL v3 or later (GPLv3+). "
     f"View the source at {package['repository']}"
 )
@@ -96,7 +98,7 @@ manifest = {
                 "release_notes": (
                     f"Baselode {package['version']}. Initial directory release for geoscience data visualisation. "
                     "Explore strip logs, 3D drillholes coloured by assay, selectable block models, "
-                    "geophysical rasters and five interactive plots. Includes synthetic examples "
+                    "geophysical rasters, and five interactive plots. Includes synthetic examples "
                     "and support for uploaded files."
                 )
             },

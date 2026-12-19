@@ -73,7 +73,7 @@ function requireLocations(rows) {
     )
   )
     throw Error(
-      "Use projected easting, northing and elevation (x, y, z) in metres for every point. Latitude and longitude alone are insufficient.",
+      "Use projected easting, northing, and elevation (x, y, z) in metres for every point. Latitude and longitude alone are insufficient.",
     );
   if (new Set(rows.map((r) => r.crs).filter(Boolean)).size > 1)
     throw Error("Use one projected coordinate system for all holes.");
@@ -109,7 +109,7 @@ function traceRows(files) {
     );
   if (!usable.length)
     throw Error(
-      "No usable survey stations. Supply depth, azimuth and dip together.",
+      "No usable survey stations. Supply depth, azimuth, and dip together.",
     );
   const { issues } = validateDrillholeDb(
     { collar: collars, survey: usable },
@@ -145,7 +145,7 @@ function sceneBlocks(files, options) {
     !properties.includes(selectedProperty) ||
     data.some((b) => b[selectedProperty] == null)
   )
-    throw Error("Choose a populated block property using its exact header.");
+    throw Error("Use the exact column header for a populated block property.");
   const stats = calculatePropertyStats(data, selectedProperty);
   return {
     title: "Block model",
@@ -247,7 +247,7 @@ function sceneDrillholes(files, options) {
     );
   if (!holes.length || (!collarCount && holes.length !== selected.length))
     throw Error(
-      "Each hole needs at least two different trace points. For collars, attach a survey with depth, azimuth and dip.",
+      "Each hole needs at least two different trace points. For collars, attach a survey with depth, azimuth, and dip.",
     );
   const labels = [holes.length === 1 ? "1 hole" : holes.length + " holes"];
   const drillholes = { holes };
@@ -326,7 +326,7 @@ function textRaster(bytes) {
       )
     )
       throw Error(
-        "Use a rectangular grid CSV with no headers, coordinates or labels.",
+        "Use a rectangular grid CSV with no headers, coordinates, or labels.",
       );
     payload = { data: grid.data };
   }
@@ -389,6 +389,6 @@ export async function rasterProps(files, options = {}) {
     units: options.units ?? (typeof unit === "string" ? unit : undefined),
   });
   if (!parsed.success)
-    throw Error("Check the raster band, units and display options.");
+    throw Error("Check the raster band, units, and display options.");
   return parsed.data;
 }

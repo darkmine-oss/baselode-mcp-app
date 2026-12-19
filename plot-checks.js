@@ -17,7 +17,7 @@ export async function checkPlots(client, tools) {
     const name = "baselode_" + type + "_plot";
     const tool = tools.find((t) => t.name === name);
     assert.ok(tool, name);
-    assert.match(tool.description, /50,000 data rows, 40 columns and 16 MiB/);
+    assert.match(tool.description, /50,000 data rows, 40 columns, and 16 MiB/);
     assert.equal(tool._meta.ui.resourceUri, tools[0]._meta.ui.resourceUri);
     assert.deepEqual(tool._meta["openai/fileParams"], ["file"]);
     assert.ok(!tool.inputSchema.properties.rows);
@@ -90,13 +90,16 @@ export async function checkSpatial(client, tools) {
     if (kind === "3d-scene") {
       assert.match(
         tool.description,
-        /5,000 data rows, 40 columns and 512,000 bytes/,
+        /5,000 data rows, 40 columns, and 512,000 bytes/,
       );
-      assert.match(tool.description, /50,000 blocks, 40 columns and 16 MiB/);
-      assert.match(tool.description, /50,000 data rows, 40 columns and 16 MiB/);
+      assert.match(tool.description, /50,000 blocks, 40 columns, and 16 MiB/);
+      assert.match(
+        tool.description,
+        /50,000 data rows, 40 columns, and 16 MiB/,
+      );
       assert.match(
         tool.inputSchema.properties.assayProperty.description,
-        /50,000 data rows, 256 columns and 16 MiB/,
+        /50,000 data rows, 256 columns, and 16 MiB/,
       );
       const coloured = await call({
         source: "attachment",
@@ -132,7 +135,7 @@ export async function checkSpatial(client, tools) {
     if (kind === "geophysics-raster")
       assert.match(
         tool.description,
-        /16 MiB per file, 16 bands, 16,000,000 total cells and 16,384 cells per side/,
+        /16 MiB per file, 16 bands, 16,000,000 total cells, and 16,384 cells per side/,
       );
     for (const paired of [false, true]) {
       const result = await call({

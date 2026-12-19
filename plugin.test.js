@@ -98,7 +98,7 @@ test("HTTP MCP handshake, resource, demo, simulated attachment and follow-up", a
   const [tool] = (await client.listTools()).tools;
   assert.match(
     tool.description,
-    /5,000 data rows, 40 columns and 512,000 bytes/,
+    /5,000 data rows, 40 columns, and 512,000 bytes/,
   );
   assert.deepEqual(tool._meta["openai/fileParams"], ["file"]);
   assert.deepEqual(tool.inputSchema.properties.file.required.sort(), [
@@ -130,6 +130,7 @@ test("HTTP MCP handshake, resource, demo, simulated attachment and follow-up", a
     "tool-ui-c13c7acaeb6c5161",
     "tool-ui-71c56bdfc07b705d",
     "tool-ui-3db449df5c9c8049",
+    "tool-ui-7640ac2e3f87d4d3",
   ]) {
     const uri = `ui://baselode/${version}.html`;
     const [cached] = (await client.readResource({ uri })).contents;
@@ -481,7 +482,7 @@ test("Incomplete survey rows and holes without a trace do not hide valid holes",
   );
   assert.throws(
     () => sceneProps([collars, bytes(header + "DDH002,364,,")]),
-    /depth, azimuth and dip/,
+    /depth, azimuth, and dip/,
   );
   assert.throws(
     () =>
@@ -787,7 +788,10 @@ test("Block uploads preserve all 50,000 rows and reject row 50,001 instead of tr
     file: testFile,
     ...blockOptions,
   });
-  assert.match(response.content[0].text, /Selecting a block shares/);
+  assert.match(
+    response.content[0].text,
+    /block’s coordinates, dimensions, and attributes with ChatGPT/,
+  );
   const ref = response._meta.attachment;
   assert.deepEqual(ref.options, blockOptions);
   const header = "x,y,z,dx,dy,dz,Au_gpt,Domain";

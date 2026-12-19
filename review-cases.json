@@ -2,7 +2,7 @@
   "positive": [
     {
       "description": "Inspect a single drillhole using the supplied synthetic intervals CSV.",
-      "prompt": "Show a strip log for DDH001 from the attached CSV with lithology, Au_gpt and Cu_pct side by side.",
+      "prompt": "Show a strip log for DDH001 from the attached CSV with lithology, Au_gpt, and Cu_pct side by side.",
       "tools_triggered": "show_strip_log",
       "expected_behavior": "The strip log shows DDH001 with three tracks. Basalt extends from 0 to 15 m and quartz vein from 15 to 30 m. The gold interval from 17 to 20 m has a value of 3.4 g/t.",
       "file_attachment_urls": ["intervals.csv"]
@@ -18,7 +18,7 @@
       "description": "Explore the synthetic block model and inspect one block. No file is needed.",
       "prompt": "Show the built-in 3D block model demo coloured by Au_gpt.",
       "tools_triggered": "baselode_3d_scene",
-      "expected_behavior": "An interactive 3D block model opens. Select a block to see its centre, dimensions and Au_gpt. In a client that supports selection updates, ask for that block’s gold grade and compare it with the displayed value."
+      "expected_behavior": "An interactive 3D block model opens. Select a block to see the block’s centre coordinates, dimensions, and Au_gpt value. In a client that supports selection updates, ask for that block’s gold grade and compare it with the displayed value."
     },
     {
       "description": "Explore a synthetic geophysical raster without uploading a file.",
@@ -28,9 +28,9 @@
     },
     {
       "description": "Compare the mineral composition of two rock types with the supplied synthetic plot CSV.",
-      "prompt": "Create a ternary plot of Quartz, Feldspar and Mica from the attached CSV, coloured by lithology.",
+      "prompt": "Create a ternary plot of Quartz, Feldspar, and Mica from the attached CSV, coloured by lithology.",
       "tools_triggered": "baselode_ternary_plot",
-      "expected_behavior": "The ternary plot uses Quartz, Feldspar and Mica as its three components. The 12 samples are grouped by Granite and Schist.",
+      "expected_behavior": "The ternary plot uses Quartz, Feldspar, and Mica as its three components. The 12 samples are grouped by Granite and Schist.",
       "file_attachment_urls": ["plots.csv"]
     }
   ],

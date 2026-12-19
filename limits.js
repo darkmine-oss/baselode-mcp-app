@@ -29,6 +29,6 @@ export function sizeLabel({ bytes }) {
     : count(bytes) + " bytes";
 }
 export function csvLimits(limit, unit = "data rows") {
-  return `${count(limit.rows)} ${unit}, ${limit.columns} columns and ${sizeLabel(limit)}`;
+  return `${count(limit.rows)} ${unit}, ${limit.columns} columns, and ${sizeLabel(limit)}`;
 }
-export const rasterDimensions = `${rasterLimit.bands} bands, ${count(rasterLimit.cells)} total cells and ${count(rasterLimit.side)} cells per side`;
+export const rasterDimensions = `${rasterLimit.bands} bands, ${count(rasterLimit.cells)} total cells, and ${count(rasterLimit.side)} cells per side`;

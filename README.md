@@ -1,14 +1,14 @@
 # Baselode MCP App
 
-This MCP App exposes eight read-only Baselode tools at `/mcp`. Darkmine Pty Ltd runs the ChatGPT integration on Cloudflare Workers. Baselode owns the data loaders, plot defaults, ToolUI components and controls. The wrapper handles file references, display settings, the host theme and selection updates to ChatGPT.
+This MCP App exposes eight read-only Baselode tools at `/mcp`. Darkmine Pty Ltd runs the ChatGPT integration on Cloudflare Workers. Baselode owns the data loaders, plot defaults, ToolUI components, and controls. The wrapper handles file references, display settings, the host theme, and selection updates to ChatGPT.
 
 ## Attachment access
 
-The Baselode viewer reads files directly from ChatGPT and creates visualisations in the browser. The [data-use note](https://baselode.darkmine.workers.dev/data-use) explains this to users. The [privacy policy](https://baselode.darkmine.workers.dev/privacy), [terms of use](https://baselode.darkmine.workers.dev/terms) and [support page](https://baselode.darkmine.workers.dev/support) are served by the same Worker.
+The Baselode viewer widget in your browser reads files directly from OpenAI and creates visualisations on your device. The [privacy policy](https://baselode.darkmine.workers.dev/privacy), [terms of use](https://baselode.darkmine.workers.dev/terms), and [support page](https://baselode.darkmine.workers.dev/support) are served by the same Worker.
 
-ChatGPT sends the Baselode MCP server temporary links, file IDs, optional names and MIME types, and view settings such as hole IDs and column names. The server forwards links and IDs in widget-only result metadata without reading or storing the files. The viewer omits credentials and rejects redirects. Missing links and HTTP 401 or 403 responses can trigger a fresh link request. A failed request displays an error and never substitutes demo data.
+ChatGPT sends the Baselode MCP Server temporary links, file IDs, optional names and MIME types, and view settings such as hole IDs and column names. The Baselode MCP Server forwards links and IDs in widget-only result metadata without downloading, reading, or storing the files. The viewer omits credentials and rejects redirects. Missing links and HTTP 401 or 403 responses can trigger a fresh link request. A failed request displays an error and never substitutes demo data.
 
-The Worker has no attachment storage, application request logs or enabled Workers observability. Keep raw MCP requests and widget metadata out of logs, traces and support tickets. Anyone with an unexpired signed link may be able to read a file. OpenAI and Cloudflare policies apply. The widget reports load status and selected settings to ChatGPT. A successful tool response only confirms the handoff.
+The Worker has no attachment storage, application request logs, or enabled Workers observability. Keep raw MCP requests and widget metadata out of logs, traces, and support tickets. Anyone with an unexpired signed link may be able to read a file. OpenAI and Cloudflare policies apply. The widget reports load status and selected settings to ChatGPT. A successful tool response only confirms the handoff.
 
 ## Try the tools
 
@@ -16,20 +16,20 @@ After deployment refresh the Baselode connection in ChatGPT, then start a new co
 
 | Tool | Example prompt |
 | --- | --- |
-| show_strip_log | Show the DDH001 strip log from demo.csv with lithology, gold and copper. |
+| show_strip_log | Show the DDH001 strip log from demo.csv with lithology, gold, and copper. |
 | baselode_scatter_plot | Plot Au_gpt against Cu_pct in plots.csv coloured by lithology. |
 | baselode_histogram_plot | Show a histogram of Au_gpt in plots.csv with 5 bins. |
 | baselode_box_plot | Compare Au_gpt by lithology in a box plot using plots.csv. |
 | baselode_violin_plot | Show Cu_pct by lithology as violins using plots.csv. |
-| baselode_ternary_plot | Show Quartz, Feldspar and Mica in a ternary plot using plots.csv. |
+| baselode_ternary_plot | Show Quartz, Feldspar, and Mica in a ternary plot using plots.csv. |
 | baselode_3d_scene | Show traces.csv in 3D, coloured by Cu_pct from demo.csv. |
 | baselode_geophysics_raster | Display the attached magnetics.json with the magnetic palette and hillshade. |
 
 ### Block selection
 
-Ask “Show the built-in 3D block model demo coloured by Au_gpt.” Click a block to open Baselode’s **Block attributes** table. Leave it open and ask “What’s the gold grade of this block?” Click a different block to change the selection. Close the table, press Escape in the scene or click empty space to clear it.
+Ask “Show the built-in 3D block model demo coloured by Au_gpt.” Click a block to open Baselode’s **Block attributes** table. Leave it open and ask “What’s the gold grade of this block?” Click a different block to change the selection. Close the table, press Escape in the scene, or click empty space to clear it.
 
-In clients supporting `ui/update-model-context`, the latest `selectedBlock` contains the block centre, dimensions and attributes. `blockProperty` identifies the colour field. The model gets only the current row for follow-up questions. This triggers no new message, file download or request to Darkmine. The row has an 8 KiB context budget. Fields that do not fit remain in the table and are counted in `omittedAttributes`. Clearing sets `selectedBlock` to `null` and leaves previous conversation messages intact.
+In clients supporting `ui/update-model-context`, the latest `selectedBlock` contains the block centre, dimensions, and attributes. `blockProperty` identifies the colour field. The model gets only the current row for follow-up questions. The widget does not send the selected block’s data to the Baselode MCP Server. Selection triggers no new chat message or file download. The row has an 8 KiB context budget. Fields that do not fit remain in the table and are counted in `omittedAttributes`. Clearing sets `selectedBlock` to `null` and leaves previous conversation messages intact.
 
 ### Fullscreen
 
@@ -39,9 +39,9 @@ All eight views start inline by default. In supported ChatGPT clients, choose **
 
 | View | Maximum file size | Maximum data rows | Maximum columns |
 | --- | ---: | ---: | ---: |
-| Histogram, box, violin, scatter and ternary plots | 16 MiB | 50,000 | 40 |
+| Histogram, box, violin, scatter, and ternary plots | 16 MiB | 50,000 | 40 |
 | 3D block model | 16 MiB | 50,000 blocks | 40 |
-| Strip logs, 3D traces and collars | 512,000 bytes | 5,000 | 40 |
+| Strip logs, 3D traces, and collars | 512,000 bytes | 5,000 | 40 |
 | 3D survey stations | 16 MiB | 50,000 | 40 |
 | 3D assay intervals | 16 MiB | 50,000 | 256 |
 
@@ -49,21 +49,21 @@ The limits apply to each UTF-8 CSV separately. The header and empty lines do not
 
 - Analytics can reuse a block model CSV. Ask for a histogram of `CU` if that is the exact copper header. Keep grouping and measurement fields on the same row. A histogram counts each measured row once, so sub-blocks of different sizes have equal weight.
 - Strip logs need a hole ID and measured depth intervals in metres. The adapter recognises from_m and to_m.
-- For desurveyed 3D traces use hole_id, x, y and z in one projected coordinate system. Sorting uses order, then measured depth (md), then file order. Each hole needs at least two distinct points. Use holes to filter by exact ID. Ask for orbit or fly controls.
+- For desurveyed 3D traces use hole_id, x, y, and z in one projected coordinate system. Sorting uses order, then measured depth (md), then file order. Each hole needs at least two distinct points. Use holes to filter by exact ID. Ask for orbit or fly controls.
 - For collar and survey pairs, attach both CSVs to the same chat message. Use collars.csv as file (hole_id, easting, northing, elevation) and surveys.csv as survey_file (hole_id, depth, azimuth, dip). Dips are negative down. Baselode uses minimum curvature at survey stations. Supply projected coordinates and elevation in metres. The viewer skips incomplete survey stations and omits holes without two distinct trace points. The subtitle reports omissions. If you request a specific hole without a usable trace, the viewer asks for a valid trace. The adapter does not invent directions or end depths.
-- To colour 3D drillholes, attach an assay CSV alongside the traces or the collar and survey pair. Use `assay_file` for intervals with `hole_id`, `from`, `to` and a numeric grade. The bounds are measured depths in metres. The viewer also accepts `from_m` and `to_m`. Set `assayProperty` to the exact grade header. Baselode applies its own colour scale to the intervals intersecting the displayed holes. Blank grades are skipped and zero is retained. The viewer reads only the interval keys and selected grade into the scene.
-- For a 3D block model, use one CSV with centre coordinates x, y, z, positive sizes dx, dy, dz and a populated attribute. For blocks.csv ask to colour by Au_gpt. The tool uses blockProperty for the exact column name. Scattered blocks expose more faces and can need considerably more memory than a solid grid.
-- Geophysics accepts GeoTIFF bytes, Baselode raster JSON, a rectangular numeric CSV grid without headers, or an ER Mapper header in file with its binary in data_file. A grid CSV has pixel coordinates. Grid XYZ point samples before plotting. JSON can be an array, a Baselode raster payload or an object containing raster. Band numbers start at one. The native viewer exposes palette, stretch and hillshade controls. File types available for upload depend on the ChatGPT client.
-- Each raster file is limited to 16 MiB. Inputs support up to 16 bands, 16 million cells total and 16,384 cells per side. Baselode reduces larger grids to at most 160,000 displayed cells per band using area means. Display values can differ from full-resolution values.
-- The demo trace, collar, survey and block files are synthetic. magnetics.json is a snapshot of the synthetic example and preset from Baselode's demo-viewer-react/app/src/pages/GeophysicsRaster.jsx. The JSON attachment uses its raster only. Ask for display options explicitly.
+- To colour 3D drillholes, attach an assay CSV alongside the traces or the collar and survey pair. Use `assay_file` for intervals with `hole_id`, `from`, `to`, and a numeric grade. The bounds are measured depths in metres. The viewer also accepts `from_m` and `to_m`. Set `assayProperty` to the exact grade header. Baselode applies its own colour scale to the intervals intersecting the displayed holes. Blank grades are skipped and zero is retained. The viewer reads only the interval keys and selected grade into the scene.
+- For a 3D block model, use one CSV with centre coordinates x, y, z, positive sizes dx, dy, dz, and a populated attribute. For blocks.csv ask to colour by Au_gpt. The tool uses blockProperty for the exact column name. Scattered blocks expose more faces and can need considerably more memory than a solid grid.
+- Geophysics accepts GeoTIFF bytes, Baselode raster JSON, a rectangular numeric CSV grid without headers, or an ER Mapper header in file with its binary in data_file. A grid CSV has pixel coordinates. Grid XYZ point samples before plotting. JSON can be an array, a Baselode raster payload, or an object containing raster. Band numbers start at one. The native viewer exposes palette, stretch, and hillshade controls. File types available for upload depend on the ChatGPT client.
+- Each raster file is limited to 16 MiB. Inputs support up to 16 bands, 16 million cells total, and 16,384 cells per side. Baselode reduces larger grids to at most 160,000 displayed cells per band using area means. Display values can differ from full-resolution values.
+- The demo trace, collar, survey, and block files are synthetic. magnetics.json is a snapshot of the synthetic example and preset from Baselode's demo-viewer-react/app/src/pages/GeophysicsRaster.jsx. The JSON attachment uses its raster only. Ask for display options explicitly.
 
 ### Verification
 
-Run the automated tests and probe below. In ChatGPT, try a 3D demo and rotate the four holes. Ask for the geophysics demo, change the palette and check the cursor values. Try the built-in 3D demo coloured by Au_gpt. Attach collars.csv, surveys.csv and demo.csv together and request Cu_pct. Compare the result with the same grade on traces.csv and demo.csv. Switch to fullscreen and back with the palette changed and the 3D scene rotated. Check that both keep their settings. Repeat after refreshing a cached connection. The public Worker root previews a synthetic strip log. The URL fragments `#3d-scene` and `#geophysics-raster` preview the new examples without private data.
+Run the automated tests and probe below. In ChatGPT, try a 3D demo and rotate the four holes. Ask for the geophysics demo, change the palette, and check the cursor values. Try the built-in 3D demo coloured by Au_gpt. Attach collars.csv, surveys.csv, and demo.csv together and request Cu_pct. Compare the result with the same grade on traces.csv and demo.csv. Switch to fullscreen and back with the palette changed and the 3D scene rotated. Check that both keep their settings. Repeat after refreshing a cached connection. The public Worker root previews a synthetic strip log. The URL fragments `#3d-scene` and `#geophysics-raster` preview the new examples without private data.
 
 ## Build from source
 
-Use Node.js 24 or newer, Git and tar. The app needs a local [Baselode checkout](https://github.com/darkmine-oss/baselode) with its JavaScript dependencies installed. For a new setup, run these commands from the app directory.
+Use Node.js 24 or newer, Git, and tar. The app needs a local [Baselode checkout](https://github.com/darkmine-oss/baselode) with its JavaScript dependencies installed. For a new setup, run these commands from the app directory.
 
 ```sh
 git clone https://github.com/darkmine-oss/baselode.git ../baselode
@@ -75,11 +75,11 @@ npm test
 
 For an existing checkout, set `BASELODE_ROOT` to its absolute path. The default is `../../darkmine-oss/baselode`. The MCP build reads the revision pinned in `baselode-source.js` with `git archive` and leaves the checkout untouched. Fetch the pinned commit if needed. The wrapper tests rebuild the app before running.
 
-Git includes the synthetic CSV and raster inputs used by the demos and tests. The builds recreate bundles, output directories and plugin archives locally. Keep private files in the ignored `outputs/` directory.
+Git includes the synthetic CSV and raster inputs used by the demos and tests. The builds recreate bundles, output directories, and plugin archives locally. Keep private files in the ignored `outputs/` directory.
 
 ## Deploy on your Cloudflare account
 
-Build the app first, then check the account and run a dry run. For an existing deployment, restore the previously released widget files listed in `build.js` to `dist/assets/` before deploying. Verify the SHA-384 prefix in each filename against its contents. Older chats can still need those exact bytes.
+Older chats can request the exact JavaScript and CSS files from the release that opened the viewer. Before updating an existing Worker, copy any missing files listed in `releasedAssets` in `build.js` from the previous deployment into `dist/assets/`. Check each filename against the first 16 hexadecimal characters of the file’s SHA-384 digest. The build preserves those files. Build the app, check the account, and run a dry run.
 
 ```sh
 npx wrangler login
@@ -93,7 +93,7 @@ Check the account and Workers plan in the Cloudflare dashboard. If several accou
 npx wrangler deploy
 ```
 
-Append /mcp to the printed HTTPS URL. Substitute your actual hostname in the next command. The probe uses synthetic data and checks initialization, discovery, the widget, asset integrity, CORS and simulated attachment references for all eight tools.
+Append /mcp to the printed HTTPS URL. Substitute your actual hostname in the next command. The probe uses synthetic data and checks initialization, discovery, the widget, asset integrity, CORS, and simulated attachment references for all eight tools.
 
 ```sh
 npm run probe -- https://YOUR-WORKER.workers.dev/mcp
@@ -101,22 +101,22 @@ npm run probe -- https://YOUR-WORKER.workers.dev/mcp
 
 In ChatGPT Plugins choose **Add custom MCP server**, enter that same URL including /mcp, and select **No authentication**. A GET to /mcp returns 405 by design. The root URL displays the demo. If an archive is preferred, run `python3 package-inline.py https://YOUR-WORKER.workers.dev/mcp` and upload the resulting baselode-inline.zip. The archive connects to the deployed Worker.
 
-Choose **Upload plugin archive** to test the listing. The manifest names Darkmine Pty Ltd, links to [darkmine.ai](https://darkmine.ai) and sets **Data & Analytics**. A private install can still display the installing account. The archive and the MCP server share the logo from `assets/baselode.png`. Deploying the Worker does not edit an existing custom listing. For public submissions, [OpenAI uses the selected verified developer identity](https://developers.openai.com/plugins/deploy/submission) for the displayed name.
+Choose **Upload plugin archive** to test the listing. The manifest names Darkmine Pty Ltd, links to [darkmine.ai](https://darkmine.ai), and sets **Data & Analytics**. A private install can still display the installing account. The archive and the MCP server share the logo from `assets/baselode.png`. Deploying the Worker does not edit an existing custom listing. For public submissions, [OpenAI uses the selected verified developer identity](https://developers.openai.com/plugins/deploy/submission) for the displayed name.
 
-Start a new chat with the plugin selected. Ask “Use the synthetic demo to plot DDH001 with lithology, Au_gpt and Cu_pct.” Then attach `demo.csv` and ask “Show DDH002 from the attached CSV.” Try a depth range of 0 to 10 metres with the same file.
+Start a new chat with the plugin selected. Ask “Use the synthetic demo to plot DDH001 with lithology, Au_gpt, and Cu_pct.” Then attach `demo.csv` and ask “Show DDH002 from the attached CSV.” Try a depth range of 0 to 10 metres with the same file.
 
 ## Prepare the directory package
 
-Run the [OpenAI submission checks](https://developers.openai.com/plugins/deploy/submission) against the intended production HTTPS endpoint. Changing a connected server URL later can require support. The same origin serves the viewer, support and policy pages and synthetic review CSVs.
+Run the [OpenAI submission checks](https://developers.openai.com/plugins/deploy/submission) against the intended production HTTPS endpoint. Changing a connected server URL later can require support. The same origin serves the viewer, support and policy pages, and synthetic review CSVs.
 
 ```sh
 mkdir -p outputs/submission
 python3 package-inline.py https://baselode.darkmine.workers.dev/mcp --output outputs/submission/baselode-$(node -p "require('./package.json').version").zip
 ```
 
-The ZIP contains only the root `plugin.json`, `mcp.json` and the Baselode logo. OpenAI requires the server’s `extensions.com.openai.auth.type` to be `none` for this public endpoint. The base Agent Plugins schema does not describe this OpenAI extension. The [OpenAI authentication instructions](https://developers.openai.com/plugins/deploy/submission#configure-authentication-for-submission) apply when uploading.
+The ZIP contains only the root `plugin.json`, `mcp.json`, and the Baselode logo. OpenAI requires the server’s `extensions.com.openai.auth.type` to be `none` for this public endpoint. The base Agent Plugins schema does not describe this OpenAI extension. The [OpenAI authentication instructions](https://developers.openai.com/plugins/deploy/submission#configure-authentication-for-submission) apply when uploading.
 
-1. Approve the policy and support copy, deploy the reviewed build and check the public links, including the source repository, without signing in. Download the three synthetic CSVs linked from `/support` and confirm the published content matches the reviewed build. No private data belongs in the ZIP or public assets.
+1. Approve the policy and support copy, deploy the reviewed build, and check the public links, including the source repository, without signing in. Download the three synthetic CSVs linked from the packaged review cases and confirm the published content matches the reviewed build. No private data belongs in the ZIP or public assets.
 2. Run `npm run probe -- https://baselode.darkmine.workers.dev/mcp`. Refresh the custom connection. In fresh ChatGPT conversations on desktop and mobile, run the prompts in `review-cases.json`. Confirm each expected tool and visible result, including the cases where no tool should run. Check both themes, fullscreen where offered, and block selection follow-up. Use only synthetic examples in the video.
 3. In [OpenAI Plugins](https://platform.openai.com/plugins), choose the owning organisation and project and the verified Darkmine Pty Ltd identity. Upload the ZIP as a draft. Inspect the listing and the single remote server under MCPs. No reviewer account or login is needed.
 4. In Connect, use the portal’s challenge for this host. Set the Worker binding `OPENAI_APPS_CHALLENGE` to the exact single token using the Cloudflare dashboard or the interactive `npx wrangler secret put OPENAI_APPS_CHALLENGE` prompt. [Cloudflare immediately deploys a new version](https://developers.cloudflare.com/workers/configuration/secrets/) when the command runs. The token is public at `/.well-known/openai-apps-challenge` and belongs outside source control and the archive. Confirm the plain-text response matches exactly and select Verify Domain.
@@ -140,7 +140,7 @@ Keep the public binding definitions and thresholds in `wrangler.jsonc`. Use dist
 
 ## Free plan assessment
 
-The public endpoint is unauthenticated. Check the current [Worker limits](https://developers.cloudflare.com/workers/platform/limits/) and [static asset billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) for your account. The MCP and verification routes run the Worker. The JavaScript, CSS, public information pages and example files are static assets. The local benchmark cannot establish production CPU or billing. Check CPU time, request volume and exceeded resources under Workers & Pages → baselode → Metrics.
+The public endpoint is unauthenticated. Check the current [Worker limits](https://developers.cloudflare.com/workers/platform/limits/) and [static asset billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) for your account. The MCP and verification routes run the Worker. The JavaScript, CSS, public information pages, and example files are static assets. The local benchmark cannot establish production CPU or billing. Check CPU time, request volume, and exceeded resources under Workers & Pages → baselode → Metrics.
 
 ## Rebuild and test
 
