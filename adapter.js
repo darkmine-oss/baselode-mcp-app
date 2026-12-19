@@ -12,13 +12,18 @@ import { detectOverlaps } from "baselode/data/intervals.js";
 import { SerializableBaselodeStripLogSchema } from "baselode/tool-ui/schema.js";
 
 import { getBaselodeToolUiSchemaContract } from "baselode/tool-ui/contractCore.js";
-export function parseCsv(csv, maxRows = 5000) {
+import { csvLimit, largeCsvLimit } from "./limits.js";
+import { plotColumnKeys } from "./plots.js";
+
+export function parseCsv(csv, limit = csvLimit, columns) {
   const data = [];
   let meta;
   Papa.parse(csv, {
     header: true,
     skipEmptyLines: true,
-    dynamicTyping: (key) => !/^hole[_ -]?id$/i.test(key.trim()),
+    dynamicTyping: (key) =>
+      (!columns || columns.includes(key)) &&
+      !/^hole[_ -]?id$/i.test(key.trim()),
     // Validate complete records, including quoted fields and CRLF. Avoid
     // splitting a large upload into an unbounded array of lines first.
     fastMode: false,
@@ -30,14 +35,21 @@ export function parseCsv(csv, maxRows = 5000) {
           (e) =>
             e.code !== "UndetectableDelimiter" || meta.fields?.length !== 1,
         ) ||
-        meta.fields?.length > 40
+        meta.fields?.length > limit.columns
       )
-        throw Error("Check the CSV structure. Use up to 40 columns.");
-      if (data.length >= maxRows)
         throw Error(
-          `This CSV exceeds ${maxRows.toLocaleString("en-US")} data rows. Export a smaller selection.`,
+          `Check the CSV structure. Use up to ${limit.columns} columns.`,
         );
-      data.push(row.data);
+      if (data.length >= limit.rows)
+        throw Error(
+          `This CSV exceeds ${limit.rows.toLocaleString("en-US")} data rows. Export a smaller selection.`,
+        );
+      // Keep the full width check above, but only retain the fields the plot uses.
+      data.push(
+        columns
+          ? Object.fromEntries(columns.map((name) => [name, row.data[name]]))
+          : row.data,
+      );
     },
   });
   if (!data.length)
@@ -46,20 +58,12 @@ export function parseCsv(csv, maxRows = 5000) {
 }
 
 export function plotProps(csv, { kind, ...options }) {
-  const { data: rows, meta } = parseCsv(csv);
-  for (const key of [
-    "prop",
-    "groupBy",
-    "colorBy",
-    "xProp",
-    "yProp",
-    "aProp",
-    "bProp",
-    "cProp",
-  ]) {
-    if (options[key] !== undefined && !meta.fields.includes(options[key]))
-      throw Error("Choose columns from " + meta.fields.join(", "));
-  }
+  const columns = plotColumnKeys
+    .map((key) => options[key])
+    .filter((name) => name !== undefined);
+  const { data: rows, meta } = parseCsv(csv, largeCsvLimit, columns);
+  if (columns.some((name) => !meta.fields.includes(name)))
+    throw Error("Choose columns from " + meta.fields.join(", "));
   return getBaselodeToolUiSchemaContract(kind).schema.parse({
     ...options,
     id: kind,

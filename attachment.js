@@ -3,21 +3,28 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { csvLimit, largeCsvLimit, rasterLimit, sizeLabel } from "./limits.js";
+import { plotDefinitions } from "./plots.js";
+
+const plotKinds = new Set(plotDefinitions.map(([kind]) => kind));
 // No signed URL, file ID or host error text should reach the visible error or model context.
-const csvLimit = {
-  bytes: 512000,
-  error: "This CSV exceeds 512,000 bytes. Choose a smaller file.",
-};
-const rasterLimit = {
-  bytes: 16 * 1024 * 1024,
-  error: "Each raster file must be at most 16 MiB.",
-};
-const blockLimit = {
-  bytes: 16 * 1024 * 1024,
-  error:
-    "This block model exceeds 16 MiB. Export a smaller area or fewer columns.",
-  timeout: 60000,
-};
+function downloadLimit({ kind, blockProperty }) {
+  if (kind === "geophysics-raster")
+    return {
+      ...rasterLimit,
+      error: `Each raster file must be at most ${sizeLabel(rasterLimit)}.`,
+    };
+  if (kind === "3d-scene" && blockProperty)
+    return {
+      ...largeCsvLimit,
+      error: `This block model exceeds ${sizeLabel(largeCsvLimit)}. Export a smaller area or fewer columns.`,
+    };
+  const limit = plotKinds.has(kind) ? largeCsvLimit : csvLimit;
+  return {
+    ...limit,
+    error: `This CSV exceeds ${sizeLabel(limit)}. Export fewer rows or columns.`,
+  };
+}
 export function decode(bytes) {
   if (!bytes.byteLength) throw Error("The selected file is empty.");
   try {
@@ -33,16 +40,12 @@ export async function readAttachment(
   fetcher = fetch,
   suppliedUrl,
 ) {
-  return decode(await readBytes(fileId, host, fetcher, suppliedUrl, csvLimit));
+  return decode(
+    await readBytes(fileId, host, fetcher, suppliedUrl, downloadLimit({})),
+  );
 }
 export async function downloadInputs(attachment, host, fetcher = fetch) {
-  const { kind, blockProperty } = attachment.options;
-  const limit =
-    kind === "geophysics-raster"
-      ? rasterLimit
-      : kind === "3d-scene" && blockProperty
-        ? blockLimit
-        : csvLimit;
+  const limit = downloadLimit(attachment.options);
   const refs = [attachment];
   if (attachment.companion) refs.push(attachment.companion);
   return Promise.all(

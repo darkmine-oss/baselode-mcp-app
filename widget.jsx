@@ -12,6 +12,7 @@ import { BlockScene } from "./BlockScene.jsx";
 import { blockContext, updateContext } from "./model-context.js";
 import "baselode/tool-ui/style.css";
 import { stripLog, plotProps } from "./adapter.js";
+import { plotColumnKeys } from "./plots.js";
 import { sceneProps, rasterProps } from "./spatial.js";
 import { decode, downloadInputs } from "./attachment.js";
 import { followTheme } from "./theme.js";
@@ -121,17 +122,7 @@ function show(options, props, app, source, current) {
   } else if (kind === "geophysics-raster") {
     state.band = props.band ?? 1;
   } else if (kind !== "3d-scene") {
-    for (const key of [
-      "prop",
-      "groupBy",
-      "colorBy",
-      "xProp",
-      "yProp",
-      "aProp",
-      "bProp",
-      "cProp",
-    ])
-      if (props[key]) state[key] = props[key];
+    for (const key of plotColumnKeys) if (props[key]) state[key] = props[key];
   }
   // BlockScene also reports the initial empty selection when mounted.
   if (!props.onBlockSelectionChange) sync();
