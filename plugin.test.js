@@ -131,6 +131,7 @@ test("HTTP MCP handshake, resource, demo, simulated attachment and follow-up", a
     "tool-ui-71c56bdfc07b705d",
     "tool-ui-3db449df5c9c8049",
     "tool-ui-7640ac2e3f87d4d3",
+    "tool-ui-ba50a7a779529ce1",
   ]) {
     const uri = `ui://baselode/${version}.html`;
     const [cached] = (await client.readResource({ uri })).contents;

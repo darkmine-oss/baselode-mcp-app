@@ -10,6 +10,8 @@ body:has(.baselode-chat-fullscreen) {
 .baselode-chat-fullscreen {
   height: 100dvh;
   overflow: auto;
+  /* Keep the controls at a constant width if the viewer needs to scroll. */
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 

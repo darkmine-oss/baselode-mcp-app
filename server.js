@@ -229,6 +229,7 @@ export default {
     // ChatGPT may still resolve a URI from a cached tool descriptor.
     const widgetUris = new Set([
       uri,
+      "ui://baselode/tool-ui-ba50a7a779529ce1.html",
       "ui://baselode/tool-ui-7640ac2e3f87d4d3.html",
       "ui://baselode/tool-ui-71c56bdfc07b705d.html",
       "ui://baselode/tool-ui-3db449df5c9c8049.html",

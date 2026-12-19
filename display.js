@@ -102,10 +102,16 @@ export function viewerHeight(frame, content, viewer) {
       ".baselode-tool-strip-log__plot, .baselode-tool-3d-scene__viewport, .baselode-geophysics-raster__canvas, .baselode-tool-plot__chart",
     ) ??
     viewer.firstElementChild;
-  if (!plot || !frame.clientHeight) return;
-  const extraRows = tracks
-    ? tracks.offsetHeight - plot.parentElement.offsetHeight
-    : 0;
-  const controls = content.offsetHeight - plot.offsetHeight - extraRows;
-  return Math.max(240, frame.clientHeight - controls);
+  // Keep fractional CSS pixels until the final subtraction. Rounding each
+  // box can make ResizeObserver alternate between two heights at page zoom.
+  const height = (element) => element.getBoundingClientRect().height;
+  const available = height(frame);
+  if (!plot || !available) return;
+  const extraRows = tracks ? height(tracks) - height(plot.parentElement) : 0;
+  const plotHeight = height(plot);
+  const controls = height(content) - plotHeight - extraRows;
+  const target = Math.floor(available - controls);
+  // Ignore one-pixel growth at a rounding boundary. Always shrink to fit.
+  const current = Math.round(plotHeight);
+  return Math.max(240, target === current + 1 ? current : target);
 }
