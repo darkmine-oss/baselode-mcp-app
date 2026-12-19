@@ -1,0 +1,648 @@
+/*
+ * Copyright (C) 2026 Darkmine Pty Ltd
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+import { checkSpatial, checkPlots } from "./plot-checks.js";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { result } from "./server.js";
+import worker from "./bench-worker.js";
+import { followTheme } from "./theme.js";
+import { blockContext, updateContext } from "./model-context.js";
+import {
+  stripLog,
+  plotProps,
+  sceneProps,
+  rasterProps,
+} from "./adapter.generated.js";
+import { readAttachment, downloadInputs } from "./attachment.js";
+const csv = readFileSync("demo.csv", "utf8");
+const tracks = ["lithology", "Au_gpt", "Cu_pct"];
+test("Only the requested hole reaches the widget", async () => {
+  const r = await result({ source: "demo", hole: "DDH002", tracks });
+  const props = stripLog(csv, r._meta.demo);
+  assert.equal(props.hole.id, "DDH002");
+  assert.doesNotMatch(JSON.stringify(r), /DDH001|Basalt/);
+  assert.match(JSON.stringify(props), /Dolerite/);
+  assert.doesNotMatch(JSON.stringify(props), /DDH001|Basalt/);
+});
+test("Widget rejects untrusted, oversized, expired and inaccessible files", async () => {
+  for (const url of [
+    "https://127.0.0.1",
+    "https://evil-oaiusercontent.com",
+    "https://files.oaiusercontent.com:444/a",
+    "http://files.oaiusercontent.com/",
+  ]) {
+    let called = false;
+    await assert.rejects(
+      readAttachment(
+        "file-id",
+        { getFileDownloadUrl: async () => ({ downloadUrl: url }) },
+        async () => {
+          called = true;
+        },
+      ),
+      /unsupported download host/,
+    );
+    assert.equal(called, false);
+  }
+  const host = {
+    getFileDownloadUrl: async () => ({
+      downloadUrl: "https://files.oaiusercontent.com/x",
+    }),
+  };
+  for (const response of [
+    new Response("", { status: 403 }),
+    new Response("x".repeat(512001)),
+  ]) {
+    await assert.rejects(
+      readAttachment("x", host, async () => response),
+      /HTTP 403|512,000 bytes/,
+    );
+  }
+  await assert.rejects(readAttachment("x", undefined), /unavailable/);
+  assert.ok((await result({ source: "attachment" })).isError);
+  assert.ok(
+    (await result({ source: "demo", file: { file_id: "file-id" } })).isError,
+  );
+});
+test("Widget reads a non-demo attachment directly through host file access", async () => {
+  const other =
+    "hole_id,from_m,to_m,lithology,Au_gpt,Cu_pct\nTEST042,0,40,Basalt,,\nTEST042,18,20,,2.15,0.21";
+  const host = {
+    getFileDownloadUrl: async ({ fileId }) => {
+      assert.equal(fileId, "abc");
+      return { downloadUrl: "https://files.oaiusercontent.com/sample" };
+    },
+  };
+  const input = await readAttachment("abc", host, async (url, config) => {
+    assert.equal(config.credentials, "omit");
+    assert.equal(config.redirect, "error");
+    return new Response(other);
+  });
+  const props = stripLog(input, { hole: "TEST042", tracks });
+  assert.equal(props.hole.id, "TEST042");
+});
+test("HTTP MCP handshake, resource, demo, simulated attachment and follow-up", async (t) => {
+  const client = new Client({ name: "test", version: "1" });
+  t.after(() => client.close());
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL("https://localhost/mcp"), {
+      fetch: (url, options) => worker.fetch(new Request(url, options)),
+    }),
+  );
+  const [tool] = (await client.listTools()).tools;
+  assert.deepEqual(tool._meta["openai/fileParams"], ["file"]);
+  assert.deepEqual(tool.inputSchema.properties.file.required.sort(), [
+    "download_url",
+    "file_id",
+  ]);
+  const [resource] = (
+    await client.readResource({ uri: tool._meta.ui.resourceUri })
+  ).contents;
+  assert.match(resource.mimeType, /mcp-app/);
+  const { resources } = await client.listResources();
+  const advertised = resources.find((r) => r.uri === tool._meta.ui.resourceUri);
+  for (const entry of [advertised, resource]) {
+    assert.deepEqual(entry._meta.ui.availableDisplayModes, [
+      "inline",
+      "fullscreen",
+    ]);
+    assert.equal(entry._meta.ui.preferredDisplayMode, "inline");
+  }
+  assert.equal(tool._meta["openai/outputTemplate"], tool._meta.ui.resourceUri);
+  for (const version of [
+    "strip-log-a0ba18aa43371595",
+    "strip-log-524253a6a77ab90d",
+    "strip-log-3cf9d5193be1a38b",
+    "tool-ui-071ad9e1fad3a427",
+    "tool-ui-21f2f502f5a79ca8",
+    "tool-ui-2bffba6afa8cd99c",
+    "tool-ui-20575bee187d07b2",
+  ]) {
+    const uri = `ui://baselode/${version}.html`;
+    const [cached] = (await client.readResource({ uri })).contents;
+    assert.equal(cached.uri, uri);
+    assert.equal(cached.text, resource.text);
+  }
+  assert.equal(
+    resource.text.replaceAll("https://localhost", ""),
+    readFileSync("dist/assets/index.html", "utf8"),
+  );
+  assert.deepEqual(resource._meta.ui.csp.resourceDomains, [
+    "https://localhost",
+  ]);
+  assert.ok(resource.text.length < 2048);
+  const call = (args) => client.callTool({ name: tool.name, arguments: args });
+  assert.equal(
+    (await call({ source: "demo", hole: "DDH001" })).structuredContent.hole,
+    "DDH001",
+  );
+  const args = {
+    source: "attachment",
+    file: {
+      download_url: "https://files.oaiusercontent.com/test",
+      file_id: "file-id",
+    },
+    hole: "DDH001",
+    tracks,
+  };
+  const first = await call(args),
+    second = await call({ ...args, range: [10, 30] });
+  assert.equal(first._meta.attachment.fileId, "file-id");
+  assert.equal(
+    first._meta.attachment.options.hole,
+    second._meta.attachment.options.hole,
+  );
+
+  assert.deepEqual(
+    second.structuredContent.tracks,
+    first.structuredContent.tracks,
+  );
+
+  assert.deepEqual(second.structuredContent.range, [10, 30]);
+  assert.doesNotMatch(
+    JSON.stringify([second.content, second.structuredContent]),
+    /oaiusercontent|Basalt/,
+  );
+  assert.doesNotMatch(JSON.stringify(second.structuredContent), /file-id/);
+  assert.deepEqual(tool._meta.securitySchemes, [{ type: "noauth" }]);
+});
+
+test("Worker enforces stateless POST, rejects oversized bodies and never serves an unknown resource", async () => {
+  const url = "https://worker.example/mcp";
+  const headers = {
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream",
+  };
+  const post = (body) =>
+    worker.fetch(
+      new Request(url, { headers, method: "POST", body: JSON.stringify(body) }),
+    );
+  const get = await worker.fetch(new Request(url));
+  assert.equal(get.status, 405);
+  const huge = await post({ padding: "x".repeat(66000) });
+  assert.equal(huge.status, 413);
+  const bad = await post({
+    jsonrpc: "2.0",
+    id: 2,
+    method: "resources/read",
+    params: { uri: "ui://unknown/bad.html" },
+  });
+  assert.ok((await bad.json()).error);
+  const descriptors = await post({
+    jsonrpc: "2.0",
+    id: "list",
+    method: "tools/list",
+    params: {},
+  });
+  assert.equal(descriptors.headers.get("mcp-session-id"), null);
+  const [tool] = (await descriptors.json()).result.tools;
+  const res = await post({
+    jsonrpc: "2.0",
+    id: 'read-"widget"',
+    method: "resources/read",
+    params: { uri: tool._meta.ui.resourceUri },
+  });
+  const msg = await res.json();
+  assert.equal(msg.id, 'read-"widget"');
+  assert.ok(JSON.stringify(msg).length < 2048);
+  assert.deepEqual(msg.result.contents[0]._meta.ui.csp.resourceDomains, [
+    "https://worker.example",
+  ]);
+});
+
+test("Automatic loading preserves selected tracks and rejects invalid input", async () => {
+  const props = stripLog(
+    await readAttachment(
+      "id",
+      null,
+      async () => new Response(csv),
+      "https://files.oaiusercontent.com/file",
+    ),
+    { hole: "DDH001", tracks, range: [10, 30] },
+  );
+  assert.deepEqual(props.defaultDepthRange, [10, 30]);
+  assert.equal(props.tracks.length, 3);
+  for (const content of [new Uint8Array([255]), "", "x".repeat(512001)]) {
+    await assert.rejects(
+      readAttachment(
+        "id",
+        null,
+        async () => new Response(content),
+        "https://files.oaiusercontent.com/file",
+      ),
+      /UTF-8|empty|512,000/,
+    );
+  }
+});
+test("Attachment errors identify the failing stage without exposing links", async () => {
+  const url = "https://chatgpt.com/backend-api/estuary/content?sig=private";
+  const host = { getFileDownloadUrl: async () => url };
+  assert.equal(
+    await readAttachment("id", host, async () => new Response(csv)),
+    csv,
+  );
+  await assert.rejects(
+    readAttachment("id", host, async () => {
+      throw Error(url);
+    }),
+    (e) => e.message.includes("sandbox") && !e.message.includes("private"),
+  );
+  await assert.rejects(
+    readAttachment("id", {
+      getFileDownloadUrl: async () => {
+        throw Error(url);
+      },
+    }),
+    (e) =>
+      e.message.includes("fresh attachment link") &&
+      !e.message.includes("private"),
+  );
+  await assert.rejects(
+    readAttachment("id", host, async () => new Response("no", { status: 403 })),
+    /HTTP 403/,
+  );
+  await assert.rejects(
+    readAttachment(
+      "id",
+      host,
+      async () =>
+        new Response("no", { headers: { "Content-Type": "text/html" } }),
+    ),
+    /web page/,
+  );
+  const r = await result({
+    source: "attachment",
+    file: { file_id: "id", download_url: url },
+  });
+  assert.equal(r.structuredContent.status, "awaiting_widget");
+  assert.equal(r._meta.attachment.downloadUrl, url);
+  assert.ok(
+    !JSON.stringify([r.content, r.structuredContent]).includes("private"),
+  );
+});
+
+test("Supplied link works even when the host cannot issue a new one", async () => {
+  const url = "https://files.oaiusercontent.com/sample?sig=private";
+  let calls = 0;
+  const host = {
+    getFileDownloadUrl: async () => {
+      calls++;
+      throw Error("denied");
+    },
+  };
+  const fetcher = async (u, options) => {
+    assert.equal(u.href, url);
+    assert.equal(options.credentials, "omit");
+    return new Response("csv");
+  };
+  assert.equal(await readAttachment("id", host, fetcher, url), "csv");
+  await assert.rejects(
+    readAttachment("id", host, fetcher, "https://example.org/file"),
+    /unsupported/,
+  );
+  assert.equal(calls, 0);
+});
+
+test("Expired supplied link is refreshed once", async () => {
+  const base = "https://files.oaiusercontent.com/";
+  const seen = [];
+  const host = {
+    getFileDownloadUrl: async () => ({ downloadUrl: base + "fresh" }),
+  };
+  const fetcher = async (u) => {
+    seen.push(u.pathname);
+    return u.pathname === "/fresh"
+      ? new Response("csv")
+      : new Response("", { status: 403 });
+  };
+  assert.equal(await readAttachment("id", host, fetcher, base + "old"), "csv");
+  assert.deepEqual(seen, ["/old", "/fresh"]);
+});
+
+test("Analytics tools forward attachment options and require exact CSV headers", async (t) => {
+  const client = new Client({ name: "plot-test", version: "1" });
+  t.after(() => client.close());
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL("https://localhost/mcp"), {
+      fetch: (url, options) => worker.fetch(new Request(url, options)),
+    }),
+  );
+  const plots = await checkPlots(client, (await client.listTools()).tools);
+  const sample = readFileSync("plots.csv", "utf8");
+  for (const options of plots) {
+    const props = plotProps(sample, options);
+    assert.equal(props.rows.length, 12);
+    assert.equal(props.rows[0].Au_gpt, 0.12);
+    assert.throws(() => plotProps("bad\n123", options), /Choose columns/);
+  }
+  const missing = await client.callTool({
+    name: "baselode_scatter_plot",
+    arguments: { source: "demo", xProp: "Au_gpt" },
+  });
+  assert.ok(missing.isError);
+});
+test("Host theme overrides system appearance and follows live changes", () => {
+  const events = {},
+    seen = [];
+  const listen = (name, fn) => (events[name] = fn);
+  const sync = followTheme(
+    { getHostContext: () => ({ theme: "light" }), addEventListener: listen },
+    {
+      matchMedia: () => ({ matches: true, addEventListener: listen }),
+      addEventListener: listen,
+    },
+    (t) => seen.push(t),
+  );
+  sync();
+  events.change();
+  events.hostcontextchanged({ theme: "dark" });
+  events.hostcontextchanged({ locale: "en" });
+  events["openai:set_globals"]({ detail: { globals: { theme: "light" } } });
+  assert.deepEqual(seen, [
+    "baselode-dark",
+    "baselode",
+    "baselode",
+    "baselode-dark",
+    "baselode-dark",
+    "baselode",
+  ]);
+});
+
+test("Histogram accepts a single numeric CSV column", () => {
+  const props = plotProps("Au_gpt\n0\n1.2\n", {
+    kind: "histogram-plot",
+    prop: "Au_gpt",
+  });
+  assert.deepEqual(props.rows, [{ Au_gpt: 0 }, { Au_gpt: 1.2 }]);
+});
+
+const bytes = (text) => new TextEncoder().encode(text);
+const traces = readFileSync("traces.csv");
+const collars = readFileSync("collars.csv");
+const surveys = readFileSync("surveys.csv");
+test("3D adapter forwards requested hole IDs and control mode", () => {
+  for (const files of [[traces], [collars, surveys]]) {
+    const scene = sceneProps(files, { holes: ["DDH001"], controlMode: "fly" });
+    assert.equal(scene.controlMode, "fly");
+    assert.deepEqual(
+      scene.drillholes.holes.map((h) => h.id),
+      ["DDH001"],
+    );
+  }
+  assert.throws(() => sceneProps([traces], { holes: ["absent"] }), /IDs/);
+  assert.throws(() => sceneProps([bytes(csv)]), /easting/);
+  assert.throws(
+    () =>
+      sceneProps([
+        collars,
+        bytes("hole_id,depth,azimuth,dip\nNOHOLE,50,90,-60"),
+      ]),
+    /survey/,
+  );
+});
+test("Raster adapter passes the requested band, units and palette and limits uploads", async () => {
+  const data = [[[1]], [[2]]];
+  const metadata = { units: ["m", "nT"] };
+  const props = await rasterProps([bytes(JSON.stringify({ data, metadata }))], {
+    band: 2,
+    palette: "magnetic",
+  });
+  assert.equal(props.band, 2);
+  assert.equal(props.units, "nT");
+  assert.equal(props.palette, "magnetic");
+  await assert.rejects(rasterProps([bytes("x,y,value\n1,2,3")]), /grid CSV/);
+  await assert.rejects(
+    rasterProps([bytes("1,".repeat(16384) + "1")]),
+    /16,384/,
+  );
+});
+test("Spatial MCP calls hand both private links straight to the widget and support demos", async (t) => {
+  const client = new Client({ name: "spatial-check", version: "1" });
+  t.after(() => client.close());
+  const original = globalThis.fetch;
+  globalThis.fetch = () => {
+    throw Error("Unexpected server download");
+  };
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL("https://localhost/mcp"), {
+      fetch: (url, options) => worker.fetch(new Request(url, options)),
+    }),
+  );
+  const tools = (await client.listTools()).tools;
+  assert.equal(tools.length, 8);
+  for (const ref of await checkSpatial(client, tools)) {
+    const inputs = await downloadInputs(
+      ref,
+      undefined,
+      async (url, settings) => {
+        assert.equal(settings.credentials, "omit");
+        assert.equal(settings.cache, "no-store");
+        assert.equal(settings.redirect, "error");
+        assert.equal(settings.referrerPolicy, "no-referrer");
+        return new Response(url.pathname);
+      },
+    );
+    assert.deepEqual(
+      inputs.map((data) => new TextDecoder().decode(data)),
+      ["/private-1", "/private-2"],
+    );
+  }
+  const missing = await client.callTool({
+    name: "baselode_3d_scene",
+    arguments: {
+      source: "attachment",
+      survey_file: { file_id: "s", download_url: "private" },
+    },
+  });
+  assert.ok(missing.isError);
+  assert.doesNotMatch(JSON.stringify(missing), /private/);
+});
+test("Block adapter requires one CSV and the exact colour property", () => {
+  const sample = readFileSync("blocks.csv");
+  const opts = { blockProperty: "Au_gpt" };
+  const { blocks } = sceneProps([sample], opts);
+  assert.equal(blocks.selectedProperty, "Au_gpt");
+  assert.throws(
+    () => sceneProps([sample], { blockProperty: "bad" }),
+    /property/,
+  );
+  assert.throws(() => sceneProps([traces], opts), /sizes/);
+  assert.throws(() => sceneProps([sample, surveys], opts), /single block/);
+});
+
+const blockOptions = { kind: "3d-scene", blockProperty: "Au_gpt" };
+const testFile = {
+  file_id: "block-ref",
+  download_url: "https://files.oaiusercontent.com/blocks",
+};
+test("Block follow-ups replace or clear one selected row without sharing the attachment", async () => {
+  const { blocks } = sceneProps([readFileSync("blocks.csv")], blockOptions);
+  const [a, b] = blocks.data;
+  const messages = [];
+  const app = {
+    getHostCapabilities: () => ({
+      updateModelContext: { structuredContent: {} },
+    }),
+    updateModelContext: (data) => messages.push(data),
+  };
+  for (const row of [null, a, b, null])
+    await updateContext(app, blockContext(blocks.selectedProperty, row));
+
+  assert.deepEqual(
+    messages,
+    [null, a, b, null].map((selectedBlock) => ({
+      structuredContent: { blockProperty: "Au_gpt", selectedBlock },
+    })),
+  );
+});
+test("Text-only hosts receive the same selection with oversized cells omitted", async () => {
+  const row = { x: 0, Au_gpt: 0, Cu_pct: null, Domain: "West", active: false };
+  const selection = blockContext("Au_gpt", {
+    notes: "x".repeat(16384),
+    ...row,
+  });
+  let message;
+  await updateContext(
+    {
+      getHostCapabilities: () => ({ updateModelContext: { text: {} } }),
+      updateModelContext: (data) => {
+        message = data;
+      },
+    },
+    selection,
+  );
+  assert.deepEqual(JSON.parse(message.content[0].text), {
+    blockProperty: "Au_gpt",
+    selectedBlock: row,
+    omittedAttributes: 1,
+  });
+});
+test("Block uploads preserve all 50,000 rows and reject row 50,001 instead of truncating", async () => {
+  const response = await result({
+    source: "attachment",
+    file: testFile,
+    ...blockOptions,
+  });
+  assert.match(response.content[0].text, /Selecting a block shares/);
+  const ref = response._meta.attachment;
+  assert.deepEqual(ref.options, blockOptions);
+  const header = "x,y,z,dx,dy,dz,Au_gpt,Domain";
+  const row = (i) =>
+    [
+      500000 + (i % 50) * 10,
+      7000000 + (Math.floor(i / 50) % 50) * 10,
+      Math.floor(i / 2500) * 5,
+      10,
+      10,
+      5,
+      i,
+      '"Ore, West"',
+    ].join(",");
+  const csv = [
+    header,
+    "",
+    ...Array.from({ length: 50000 }, (_, i) => row(i)),
+  ].join("\r\n");
+  assert.ok(csv.length > 512000);
+  const files = await downloadInputs(
+    ref,
+    undefined,
+    async () => new Response(csv),
+  );
+  const { blocks } = sceneProps(files, ref.options);
+  assert.equal(blocks.data.length, 50000);
+  assert.ok(
+    blocks.data.every(
+      (block, i) => block.Au_gpt === i && block.Domain === "Ore, West",
+    ),
+  );
+  assert.throws(
+    () => sceneProps([bytes(csv + "\r\n" + row(50000))], ref.options),
+    /50,000 data rows/,
+  );
+});
+
+test("16 MiB applies to block files, including refreshed links and streamed responses", async () => {
+  const ref = {
+    options: blockOptions,
+    fileId: testFile.file_id,
+    downloadUrl: testFile.download_url,
+  };
+  const chunk = new Uint8Array(1024 * 1024);
+  function streamed(extra) {
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          for (let i = 0; i < 16; i++) controller.enqueue(chunk);
+          if (extra) controller.enqueue(new Uint8Array(1));
+          controller.close();
+        },
+      }),
+    );
+  }
+  const fresh = {
+    getFileDownloadUrl: async () => testFile.download_url + "?new=1",
+  };
+  const [file] = await downloadInputs(ref, fresh, async (url) =>
+    url.search ? streamed(false) : new Response(null, { status: 403 }),
+  );
+  assert.equal(file.length, 16 * 1024 * 1024);
+  await assert.rejects(
+    downloadInputs(ref, undefined, async () => streamed(true)),
+    /block model exceeds 16 MiB/,
+  );
+  for (const options of [
+    {},
+    { kind: "3d-scene" },
+    { kind: "scatter-plot", blockProperty: "Au_gpt" },
+  ]) {
+    await assert.rejects(
+      downloadInputs(
+        { ...ref, options },
+        undefined,
+        async () => new Response(chunk),
+      ),
+      /512,000 bytes/,
+    );
+  }
+});
+test("The higher row limit is exclusive to block models and retains the column limit", async () => {
+  const traces = bytes("hole_id,x,y,z\n" + "BH1,50,50,50\n".repeat(5001));
+  assert.throws(() => sceneProps([traces]), /5,000 data rows/);
+  assert.throws(
+    () =>
+      plotProps("Au_gpt\n" + "0.2\n".repeat(5001), {
+        kind: "histogram-plot",
+        prop: "Au_gpt",
+      }),
+    /5,000 data rows/,
+  );
+  const model = (extra) =>
+    bytes(
+      "x,y,z,dx,dy,dz,Au_gpt" +
+        Array.from({ length: extra }, (_, i) => ",extra" + i).join("") +
+        "\n1,2,3,5,5,5,0.32" +
+        ",1".repeat(extra),
+    );
+  assert.equal(sceneProps([model(33)], blockOptions).blocks.data.length, 1);
+  assert.throws(() => sceneProps([model(34)], blockOptions), /40 columns/);
+  for (const invalid of [{ survey_file: testFile }, { holes: ["BH1"] }]) {
+    const r = await result({
+      source: "attachment",
+      file: testFile,
+      ...blockOptions,
+      ...invalid,
+    });
+    assert.ok(r.isError);
+    assert.equal(r._meta, undefined);
+  }
+});

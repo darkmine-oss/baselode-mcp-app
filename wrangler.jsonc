@@ -1,0 +1,24 @@
+// Copyright (C) 2026 Darkmine Pty Ltd
+
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "baselode",
+  "main": "server.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "minify": true,
+  "assets": { "directory": "./dist/assets", "run_worker_first": ["/mcp"] },
+  "ratelimits": [
+    {
+      "name": "MCP_REQUESTS",
+      "namespace_id": "88401",
+      "simple": { "limit": 120, "period": 60 }
+    },
+    {
+      "name": "MCP_TOOL_CALLS",
+      "namespace_id": "88402",
+      "simple": { "limit": 30, "period": 60 }
+    }
+  ],
+  "observability": { "enabled": false },
+}
