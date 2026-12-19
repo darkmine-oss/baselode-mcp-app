@@ -128,6 +128,8 @@ test("HTTP MCP handshake, resource, demo, simulated attachment and follow-up", a
     "tool-ui-2bffba6afa8cd99c",
     "tool-ui-20575bee187d07b2",
     "tool-ui-c13c7acaeb6c5161",
+    "tool-ui-71c56bdfc07b705d",
+    "tool-ui-3db449df5c9c8049",
   ]) {
     const uri = `ui://baselode/${version}.html`;
     const [cached] = (await client.readResource({ uri })).contents;
@@ -434,6 +436,165 @@ test("3D adapter forwards requested hole IDs and control mode", () => {
     /survey/,
   );
 });
+test("Incomplete survey rows and holes without a trace do not hide valid holes", () => {
+  const header = "hole_id,depth,azimuth,dip\n";
+  const gaps = "DDH001,70,   ,-50\nDDH002,364,,\nDDH003,0,0,-90\n";
+  const mixed = bytes(header + gaps + "DDH001,0,0,-90\nDDH001,100,0,-90\n");
+  const scene = sceneProps([collars, mixed]);
+  assert.deepEqual(
+    scene.drillholes.holes.map((h) => h.id),
+    ["DDH001"],
+  );
+  assert.deepEqual(
+    scene.drillholes.holes[0].points.map((p) => p.md),
+    [0, 100],
+  );
+  assert.match(scene.subtitle, /2 incomplete survey rows/);
+  assert.match(scene.subtitle, /2 holes omitted/);
+  assert.throws(
+    () => sceneProps([collars, mixed], { holes: ["DDH002"] }),
+    /usable trace/,
+  );
+  assert.throws(
+    () => sceneProps([collars, bytes(header + "DDH002,364,,")]),
+    /depth, azimuth and dip/,
+  );
+  assert.throws(
+    () =>
+      sceneProps([
+        collars,
+        bytes(header + "DDH001,0,380,-60\nDDH001,25,15,-60"),
+      ]),
+    /Azimuth/,
+  );
+});
+
+test("Signed CSV numbers reach the survey and assay inputs without coercing blanks or booleans", () => {
+  const header = "hole_id,depth,azimuth,dip\n";
+  const stations = bytes(
+    header +
+      "DDH001,0,0,-90\nDDH001,+10,+45,-65\nDDH001,20,false,-60\nDDH001,50,0,-90",
+  );
+  const assay = bytes("hole_id,from,to,Cu\nDDH001,+2,+15,+1.5");
+  const scene = sceneProps([collars, stations, assay], { assayProperty: "Cu" });
+  assert.deepEqual(
+    scene.drillholes.holes[0].points.map((p) => p.md),
+    [0, 10, 50],
+  );
+  assert.match(scene.subtitle, /1 incomplete survey row/);
+  assert.deepEqual(scene.drillholes.options.assayIntervalsByHole.DDH001, [
+    { from: 2, to: 15, value: 1.5 },
+  ]);
+  assert.throws(
+    () =>
+      sceneProps([traces, bytes("hole_id,from,to,Cu\nDDH001,0,5,true")], {
+        assayProperty: "Cu",
+      }),
+    /numeric grades/,
+  );
+});
+
+test("Both 3D input paths forward selected assay intervals and keep native scale defaults", () => {
+  for (const files of [[traces], [collars, surveys]]) {
+    const scene = sceneProps([...files, bytes(csv)], {
+      assayProperty: "Cu_pct",
+      holes: ["DDH001"],
+    });
+    assert.deepEqual(scene.drillholes.options, {
+      selectedAssayVariable: "Cu_pct",
+      assayIntervalsByHole: {
+        DDH001: [
+          { from: 10, to: 14, value: 0.02 },
+          { from: 14, to: 17, value: 0.12 },
+          { from: 17, to: 20, value: 0.08 },
+          { from: 22, to: 25, value: 0.01 },
+        ],
+      },
+    });
+  }
+  const colour = (text) =>
+    sceneProps([traces, bytes(text)], { assayProperty: "Cu_PPM" }).drillholes
+      .options;
+  const header = "hole_id,from,to,Cu_PPM\n";
+  assert.deepEqual(
+    colour(
+      header + "ddh001,190,210,0\nDDH001,201,210,99\nDDH002,1,2,\nOTHER,1,2,10",
+    ).assayIntervalsByHole,
+    { DDH001: [{ from: 190, to: 200, value: 0 }] },
+  );
+  assert.throws(
+    () => colour("hole_id,from,to,Other\nDDH001,1,2,3"),
+    /grade header/,
+  );
+  assert.throws(() => colour(header + "OTHER,1,2,10"), /No numeric assays/);
+  assert.throws(() => colour(header + "DDH001,,2,10"), /valid from/);
+});
+
+test("Filtering by hole cannot hide an ambiguous case-insensitive assay match", () => {
+  const tracesWithAliases = bytes(
+    "hole_id,x,y,z,md\n" +
+      "A,0,0,0,0\nA,0,0,-50,50\na,10,0,0,0\na,10,0,-50,50\n" +
+      "B,20,0,0,0\nB,20,0,-50,50",
+  );
+  const assays = bytes("hole_id,from,to,Cu\na,0,50,99\nb,0,50,2");
+  const colour = (holes) =>
+    sceneProps([tracesWithAliases, assays], { assayProperty: "Cu", holes });
+  for (const ids of [undefined, ["A"], ["a"]])
+    assert.throws(() => colour(ids), /distinct hole IDs/);
+  assert.deepEqual(colour(["B"]).drillholes.options.assayIntervalsByHole, {
+    B: [{ from: 0, to: 50, value: 2 }],
+  });
+});
+
+test("The larger CSV limits apply to 3D surveys and wide assay files only", async () => {
+  const header = "hole_id,depth,azimuth,dip\n";
+  const stations =
+    header +
+    Array.from({ length: 5001 }, (_, i) => "DDH001," + i + ",0,-90").join("\n");
+  const wide = (count) =>
+    "hole_id,from,to,Au" +
+    Array.from({ length: count }, (_, i) => ",m" + i).join("") +
+    "\nDDH001,0,2,1" +
+    ",5".repeat(count);
+  const options = { kind: "3d-scene", assayProperty: "Au" };
+  const scene = sceneProps(
+    [collars, bytes(stations), bytes(wide(252))],
+    options,
+  );
+  assert.equal(scene.drillholes.holes[0].points.length, 5001);
+  assert.deepEqual(scene.drillholes.options.assayIntervalsByHole.DDH001, [
+    { from: 0, to: 2, value: 1 },
+  ]);
+  assert.throws(
+    () => sceneProps([traces, bytes(wide(253))], options),
+    /256 columns/,
+  );
+  const link = (id) => ({
+    fileId: id,
+    downloadUrl: "https://files.oaiusercontent.com/" + id,
+  });
+  const input = {
+    ...link("collars"),
+    companion: link("survey"),
+    assay: link("assay"),
+    options,
+  };
+  const large = new Uint8Array(512001);
+  const sizes = await downloadInputs(
+    input,
+    undefined,
+    async (url) => new Response(url.pathname === "/collars" ? collars : large),
+  );
+  assert.deepEqual(
+    sizes.map((b) => b.length),
+    [collars.length, large.length, large.length],
+  );
+  await assert.rejects(
+    downloadInputs(input, undefined, async () => new Response(large)),
+    /512,000 bytes/,
+  );
+});
+
 test("Raster adapter passes the requested band, units and palette and limits uploads", async () => {
   const data = [[[1]], [[2]]];
   const metadata = { units: ["m", "nT"] };
@@ -450,7 +611,7 @@ test("Raster adapter passes the requested band, units and palette and limits upl
     /16,384/,
   );
 });
-test("Spatial MCP calls hand both private links straight to the widget and support demos", async (t) => {
+test("Spatial MCP calls hand private file references to the widget and support demos", async (t) => {
   const client = new Client({ name: "spatial-check", version: "1" });
   t.after(() => client.close());
   const original = globalThis.fetch;
@@ -481,7 +642,9 @@ test("Spatial MCP calls hand both private links straight to the widget and suppo
     );
     assert.deepEqual(
       inputs.map((data) => new TextDecoder().decode(data)),
-      ["/private-1", "/private-2"],
+      ref.assay
+        ? ["/private-1", "/private-2", "/private-3"]
+        : ["/private-1", "/private-2"],
     );
   }
   const missing = await client.callTool({
@@ -493,6 +656,46 @@ test("Spatial MCP calls hand both private links straight to the widget and suppo
   });
   assert.ok(missing.isError);
   assert.doesNotMatch(JSON.stringify(missing), /private/);
+  const call = (args) =>
+    client.callTool({
+      name: "baselode_3d_scene",
+      arguments: { source: "attachment", file: testFile, ...args },
+    });
+  for (const args of [
+    { assay_file: testFile },
+    { assay_file: testFile, assayProperty: "  " },
+    { assayProperty: "Cu_pct" },
+    { assay_file: testFile, assayProperty: "Cu_pct", blockProperty: "Cu_pct" },
+  ]) {
+    const r = await call(args);
+    assert.ok(r.isError);
+    assert.equal(r._meta, undefined);
+  }
+  const exact = await call({ assay_file: testFile, assayProperty: " Au" });
+  const grades = bytes("hole_id,from,to,Au, Au\nDDH001,0,1,1,99");
+  const selected = sceneProps([traces, grades], exact._meta.attachment.options);
+  assert.equal(
+    selected.drillholes.options.assayIntervalsByHole.DDH001[0].value,
+    99,
+  );
+  const uploaded = await call({
+    assay_file: {
+      ...testFile,
+      file_id: "assay",
+      download_url: "https://files.oaiusercontent.com/assay",
+    },
+    assayProperty: "Cu_pct",
+  });
+  const ref = uploaded._meta.attachment;
+  const files = await downloadInputs(
+    ref,
+    undefined,
+    async (url) => new Response(url.pathname === "/assay" ? csv : traces),
+  );
+  assert.equal(
+    sceneProps(files, ref.options).drillholes.options.selectedAssayVariable,
+    "Cu_pct",
+  );
 });
 test("Block adapter requires one CSV and the exact colour property", () => {
   const sample = readFileSync("blocks.csv");

@@ -15,14 +15,14 @@ import { getBaselodeToolUiSchemaContract } from "baselode/tool-ui/contractCore.j
 import { csvLimit, largeCsvLimit } from "./limits.js";
 import { plotColumnKeys } from "./plots.js";
 
-export function parseCsv(csv, limit = csvLimit, columns) {
+export function parseCsv(csv, limit = csvLimit, selectColumn) {
   const data = [];
-  let meta;
+  let meta, columns;
   Papa.parse(csv, {
     header: true,
     skipEmptyLines: true,
     dynamicTyping: (key) =>
-      (!columns || columns.includes(key)) &&
+      (!selectColumn || selectColumn(key)) &&
       !/^hole[_ -]?id$/i.test(key.trim()),
     // Validate complete records, including quoted fields and CRLF. Avoid
     // splitting a large upload into an unbounded array of lines first.
@@ -44,7 +44,8 @@ export function parseCsv(csv, limit = csvLimit, columns) {
         throw Error(
           `This CSV exceeds ${limit.rows.toLocaleString("en-US")} data rows. Export a smaller selection.`,
         );
-      // Keep the full width check above, but only retain the fields the plot uses.
+      // Validate full records before projecting a wide file to the requested fields.
+      if (selectColumn) columns ??= meta.fields.filter(selectColumn);
       data.push(
         columns
           ? Object.fromEntries(columns.map((name) => [name, row.data[name]]))
@@ -61,7 +62,9 @@ export function plotProps(csv, { kind, ...options }) {
   const columns = plotColumnKeys
     .map((key) => options[key])
     .filter((name) => name !== undefined);
-  const { data: rows, meta } = parseCsv(csv, largeCsvLimit, columns);
+  const { data: rows, meta } = parseCsv(csv, largeCsvLimit, (key) =>
+    columns.includes(key),
+  );
   if (columns.some((name) => !meta.fields.includes(name)))
     throw Error("Choose columns from " + meta.fields.join(", "));
   return getBaselodeToolUiSchemaContract(kind).schema.parse({
