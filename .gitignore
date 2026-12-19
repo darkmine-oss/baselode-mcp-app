@@ -1,0 +1,36 @@
+# Copyright (C) 2026 Darkmine Pty Ltd
+
+# Dependencies, bundles and local builds
+node_modules/
+dist/
+outputs/
+coverage/
+widget.html
+adapter.generated.js
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.cpuprofile
+__pycache__/
+*.py[cod]
+
+# Local configuration and runtime state
+.wrangler/
+.dev.vars*
+.env*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.log
+.DS_Store
+
+# Only the synthetic demo tables belong in Git.
+*.csv
+!/blocks.csv
+!/collars.csv
+!/demo.csv
+!/plots.csv
+!/surveys.csv
+!/traces.csv

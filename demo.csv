@@ -1,0 +1,9 @@
+hole_id,from_m,to_m,lithology,Au_gpt,Cu_pct
+DDH001,0,15,Basalt,,
+DDH001,15,30,Quartz vein,,
+DDH001,10,14,,0.3,0.02
+DDH001,14,17,,2.0,0.12
+DDH001,17,20,,3.4,0.08
+DDH001,22,25,,0,0.01
+DDH002,0,12,Dolerite,,
+DDH002,2,6,,0.8,0.04

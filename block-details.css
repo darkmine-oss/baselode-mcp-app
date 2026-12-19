@@ -1,0 +1,55 @@
+/*
+ * Copyright (C) 2026 Darkmine Pty Ltd
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/* Position Baselode's attribute card inside its viewport, away from the
+   click and the orientation cube. Keep long tables independently scrollable. */
+.baselode-chat-block {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 2;
+  width: min(240px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  background: var(--baselode-tool-bg);
+  box-shadow: var(--baselode-tool-elevation);
+}
+.baselode-chat-block[data-side="right"] {
+  inset: auto 16px 16px auto;
+}
+
+/* BlockModelWidget includes the standalone viewer controls. Only its
+   existing popup belongs in the chat scene. */
+.baselode-chat-block .bm-widget {
+  display: contents;
+}
+.baselode-chat-block .bm-widget > :not(.bm-widget__popup) {
+  display: none;
+}
+.baselode-chat-block .bm-widget__popup {
+  margin: 0;
+  overflow: visible;
+  background: var(--baselode-tool-bg);
+  color: var(--baselode-tool-ink);
+  border-color: var(--baselode-tool-line);
+}
+.baselode-chat-block .bm-widget__popup-header {
+  position: sticky;
+  top: 0;
+  background: var(--baselode-tool-panel);
+  border-color: var(--baselode-tool-line);
+}
+.baselode-chat-block .bm-widget__popup-table :is(th, td) {
+  border-color: var(--baselode-tool-muted-3);
+}
+.baselode-chat-block :is(.bm-widget__popup-table th, .bm-widget__popup-close) {
+  color: var(--baselode-tool-ink-soft);
+}
+.baselode-chat-block .bm-widget__popup-close:hover {
+  color: var(--baselode-tool-ink);
+}
