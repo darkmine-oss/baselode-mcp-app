@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__BASELODE_NONCE__' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src data:; img-src data: blob:; font-src data:; worker-src blob:; base-uri 'none'; form-action 'none'">
+<title>${displayName}</title>
+<style>${css}</style>
+</head>
+<body>
+<div id="root">Open the downloaded HTML in a browser with JavaScript enabled.</div>
+<script type="application/json" id="baselode-input">__BASELODE_INPUT__</script>
+<script nonce="__BASELODE_NONCE__">${javascript}</script>
+</body>
+</html>

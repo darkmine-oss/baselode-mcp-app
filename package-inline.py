@@ -38,7 +38,7 @@ if url.query or url.fragment or url.path != "/mcp":
 origin = f"https://{url.netloc}"
 logo = "assets/baselode.png"
 privacy_url = f"{origin}/privacy"
-listing = description("chatgpt", privacy_url=privacy_url)
+listing = description(COPY["chatgpt"]["attachments"].format(privacy_url=privacy_url))
 cases = json.loads((ROOT / "review-cases.json").read_text(encoding="utf-8"))
 for group in cases.values():
     for case in group:

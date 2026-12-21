@@ -7,7 +7,11 @@
     "attachments": "Baselode Plugin uses the ChatGPT MCP Apps Architecture. Read how attachments work at {privacy_url}",
     "releaseNotes": "Baselode {version}. Initial directory release for geoscience data visualisation. Explore strip logs, 3D drillholes coloured by assay, selectable block models, geophysical rasters, and five interactive plots. Includes synthetic examples and support for uploaded files."
   },
-  "claude": {
-    "examples": "Built-in Baselode examples are available on request."
+  "local": {
+    "displayName": "Baselode Local",
+    "examples": "Built-in Baselode examples are available on request.",
+    "chatgpt": "ChatGPT creates a downloadable HTML file that opens in your browser without a connection to Darkmine. ChatGPT processes any files you attach. The HTML contains a complete copy of each input file, including data outside the view.",
+    "claude": "Claude creates an interactive HTML preview without a connection to Darkmine. Claude processes any files you attach. The HTML contains the data used in the view and may include extra columns.",
+    "prompt": "Show the built-in 3D block model coloured by Au_gpt."
   }
 }

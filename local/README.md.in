@@ -1,0 +1,26 @@
+# ${displayName} for ${host}
+
+**${shortDescription} by [${author}](${homepage})**
+
+${overview}
+
+${notice} Block selections stay in the viewer. Share the HTML only with authorised recipients.
+
+## Try the plugin
+
+${install} In a fresh chat with ${displayName} selected, ask “${prompt}” To try your own data, attach a drillhole interval CSV and ask for a strip log with the hole ID and desired tracks.
+
+${requirements} The package includes the Baselode ToolUI viewer and its dependencies.
+
+## Keep a file on your own device
+
+Extract the ZIP and run either command with ${runtime} from the extracted folder. The first uses the built-in demo. For the second, substitute your own CSV path and grade column. Open the resulting HTML in a browser. This route works without uploading the data to a chat.
+
+```sh
+${localCommand} 3d-scene --demo --options '{"blockProperty":"Au_gpt"}' --output demo.html
+${localCommand} histogram-plot --file blocks.csv --options '{"prop":"Au_gpt"}' --output gold.html
+```
+
+[Baselode](https://github.com/darkmine-oss/baselode) and [the plugin adapters](${repository}) use the licence in LICENSE, including the additional permission for Darkmine Pty Ltd.
+
+Copyright (C) 2026 Darkmine Pty Ltd.

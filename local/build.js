@@ -5,6 +5,7 @@
 
 import { build } from "esbuild";
 import { writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import {
   baselode,
@@ -15,8 +16,11 @@ import {
 } from "../baselode-source.js";
 import pkg from "../package.json" with { type: "json" };
 
-// The preview runs one bundle in Claude's session and one in the generated HTML.
-const outdir = process.argv[2];
+// Claude prepares the view in the session. ChatGPT packages the inputs for the browser.
+const [host, outdir] = process.argv.slice(2);
+if (!["claude", "chatgpt"].includes(host))
+  throw Error("Unknown local plugin host.");
+const inBrowser = host === "chatgpt";
 prepareBaselode();
 const shared = {
   nodePaths,
@@ -34,15 +38,39 @@ const shared = {
 };
 await build({
   ...shared,
-  entryPoints: ["claude/prepare.js"],
+  entryPoints: ["local/prepare.js"],
   platform: "node",
   format: "cjs",
   define: { ...shared.define, ...demoDefinitions() },
   outfile: resolve(outdir, "prepare.cjs"),
 });
+if (inBrowser) {
+  // The Python packer uses the same option names and byte limits as the JS adapters.
+  const { inputs, downloadLimit } = createRequire(import.meta.url)(
+    resolve(outdir, "prepare.cjs"),
+  );
+  const views = {};
+  for (const [kind, fields] of Object.entries(inputs)) {
+    views[kind] = {
+      fields: Object.keys(fields),
+      bytes: downloadLimit({ kind }, "file").bytes,
+    };
+  }
+  const scene = { kind: "3d-scene" };
+  const limits = {
+    views,
+    blocks: downloadLimit({ ...scene, blockProperty: true }, "file").bytes,
+    survey: downloadLimit(scene, "companion").bytes,
+    assay: downloadLimit(scene, "assay").bytes,
+  };
+  writeFileSync(resolve(outdir, "inputs.json"), JSON.stringify(limits));
+}
 const { outputFiles } = await build({
   ...shared,
-  entryPoints: ["claude/viewer.jsx"],
+  entryPoints: [inBrowser ? "local/chatgpt.jsx" : "local/viewer.jsx"],
+  define: inBrowser
+    ? { ...shared.define, ...demoDefinitions() }
+    : shared.define,
   platform: "browser",
   format: "iife",
   outdir,

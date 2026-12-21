@@ -42,7 +42,7 @@ function buildPage(kind, props) {
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta http-equiv="Content-Security-Policy" content="' + csp + '">',
-    "<title>Baselode</title><style>" + css + "</style></head><body>",
+    "<title>${displayName}</title><style>" + css + "</style></head><body>",
     '<div id="root">If the interactive view does not open here, download this HTML file and open it in your browser.</div>',
     '<script type="application/json" id="baselode-view">' +
       payload +
@@ -106,7 +106,7 @@ async function main() {
   const props = await prepare(options, files);
   writeFileSync(v.output, buildPage(kind, props), { flag: "wx", mode: 0o600 });
   console.log(
-    "Created an interactive Baselode " +
+    "Created an interactive ${displayName} " +
       kind +
       " HTML file. The file contains data used in this view.",
   );

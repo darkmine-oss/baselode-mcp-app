@@ -10,7 +10,7 @@ import { viewSettings } from "../view-settings.js";
 export { prepare } from "../prepare.js";
 export { downloadLimit } from "../attachment.js";
 
-const inputs = viewSettings(getBaselodeToolUiSchemaContract);
+export const inputs = viewSettings(getBaselodeToolUiSchemaContract);
 export function settings(kind, raw) {
   if (!Object.hasOwn(inputs, kind))
     throw Error("Choose a view from " + Object.keys(inputs).join(", "));
