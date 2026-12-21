@@ -2,10 +2,11 @@
 
 """Build a remote MCP plugin archive for a specified HTTPS endpoint."""
 import argparse
-from pathlib import Path
 import json
 from urllib.parse import urlsplit
 from zipfile import ZipFile, ZIP_DEFLATED
+
+from plugin_metadata import COPY, PACKAGE, ROOT, description
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("url")
@@ -35,21 +36,10 @@ url = urlsplit(args.url)
 if url.query or url.fragment or url.path != "/mcp":
     parser.error("Use the public HTTPS MCP URL ending in /mcp without credentials, query, or fragment.")
 origin = f"https://{url.netloc}"
-root = Path(__file__).resolve().parent
-package = json.loads((root / "package.json").read_text(encoding="utf-8"))
 logo = "assets/baselode.png"
-description = (
-    "Explore drill holes as strip logs or in full 3D, view and inspect 3D block models, "
-    "view geophysics rasters, and perform analytics via scatter plots, histograms, "
-    "box plots, violin plots, and ternary plots. Geoscientists can visualise csv "
-    "or raster files that have been shared in chat.\n\n"
-    "3D views require WebGL 2. Data-size file limits vary by view.\n\n"
-    "Baselode Plugin uses the ChatGPT MCP Apps Architecture. "
-    f"Read how attachments work at {origin}/privacy\n\n"
-    "Licensed under the GNU GPL v3 or later (GPLv3+). "
-    f"View the source at {package['repository']}"
-)
-cases = json.loads((root / "review-cases.json").read_text(encoding="utf-8"))
+privacy_url = f"{origin}/privacy"
+listing = description("chatgpt", privacy_url=privacy_url)
+cases = json.loads((ROOT / "review-cases.json").read_text(encoding="utf-8"))
 for group in cases.values():
     for case in group:
         if "file_attachment_urls" in case:
@@ -65,20 +55,20 @@ if args.recording_url:
 manifest = {
     "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
     "name": "baselode",
-    "version": package["version"],
-    "author": {"name": package["author"], "url": package["homepage"]},
-    "homepage": package["homepage"],
-    "repository": package["repository"],
-    "license": package["license"],
+    "version": PACKAGE["version"],
+    "author": {"name": PACKAGE["author"], "url": PACKAGE["homepage"]},
+    "homepage": PACKAGE["homepage"],
+    "repository": PACKAGE["repository"],
+    "license": PACKAGE["license"],
     "keywords": ["geoscience", "drillholes", "assays", "strip logs", "block models", "geophysics"],
     "extensions": {
         "com.openai": {
             "interface": {
                 "displayName": "Baselode",
-                "developerName": package["author"],
-                "websiteURL": package["homepage"],
+                "developerName": PACKAGE["author"],
+                "websiteURL": PACKAGE["homepage"],
                 "supportURL": f"{origin}/support",
-                "privacyPolicyURL": f"{origin}/privacy",
+                "privacyPolicyURL": privacy_url,
                 "termsOfServiceURL": f"{origin}/terms",
                 "defaultPrompt": [
                     "Show the built-in drillhole demo in 3D coloured by gold grade (Au_gpt).",
@@ -87,22 +77,17 @@ manifest = {
                 ],
                 "logo": f"./{logo}",
                 "composerIcon": f"./{logo}",
-                "shortDescription": "Geoscience data visualisation",
-                "longDescription": description,
+                "shortDescription": COPY["shortDescription"],
+                "longDescription": listing,
                 "category": "Data & Analytics",
             },
             "review": review,
             "publication": {
-                "release_notes": (
-                    f"Baselode {package['version']}. Initial directory release for geoscience data visualisation. "
-                    "Explore strip logs, 3D drillholes coloured by assay, selectable block models, "
-                    "geophysical rasters, and five interactive plots. Includes synthetic examples "
-                    "and support for uploaded files."
-                )
+                "release_notes": COPY["chatgpt"]["releaseNotes"].format(version=PACKAGE["version"])
             },
         }
     },
-    "description": description,
+    "description": listing,
 }
 connection = {
     "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
@@ -116,4 +101,4 @@ connection = {
 with ZipFile(args.output, "w", ZIP_DEFLATED) as archive:
     for name, value in [("plugin.json", manifest), ("mcp.json", connection)]:
         archive.writestr(name, json.dumps(value, indent=2))
-    archive.write(root / logo, logo)
+    archive.write(ROOT / logo, logo)

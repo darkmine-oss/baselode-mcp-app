@@ -11,10 +11,14 @@ import {
   readdirSync,
   unlinkSync,
   mkdirSync,
-  readFileSync,
   writeFileSync,
 } from "node:fs";
-import { baselode, nodePaths, prepareBaselode } from "./baselode-source.js";
+import {
+  baselode,
+  nodePaths,
+  prepareBaselode,
+  demoDefinitions,
+} from "./baselode-source.js";
 prepareBaselode();
 await build({
   nodePaths,
@@ -50,10 +54,7 @@ const { outputFiles } = await build({
   legalComments: "inline",
   define: {
     "process.env.NODE_ENV": '"production"',
-    BLOCKS_CSV: JSON.stringify(readFileSync("blocks.csv", "utf8")),
-    TRACE_CSV: JSON.stringify(readFileSync("traces.csv", "utf8")),
-    PLOT_CSV: JSON.stringify(readFileSync("plots.csv", "utf8")),
-    DEMO_CSV: JSON.stringify(readFileSync("demo.csv", "utf8")),
+    ...demoDefinitions(),
   },
 });
 const get = (ext) => outputFiles.find((f) => f.path.endsWith(ext)).text;
@@ -79,6 +80,8 @@ copyFileSync("plots.csv", dir + "/examples/plots.csv");
 copyFileSync("assets/baselode.png", dir + "/baselode.png");
 // Cached widget HTML requires the exact bytes referenced by its integrity hash.
 const releasedAssets = new Set([
+  "widget-bbb0d5fde4d6956c.js",
+  "widget-20c430b256c74ee9.css",
   "widget-1596f8368b1f4268.js",
   "widget-f46e9dc6e92aa9b9.js",
   "widget-3e8742cca014d2be.js",

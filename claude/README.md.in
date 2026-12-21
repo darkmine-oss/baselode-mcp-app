@@ -1,0 +1,15 @@
+# Baselode
+
+**${shortDescription} by [${author}](${homepage})**
+
+${overview}
+
+Upload the ZIP under Plugins → Add → Upload plugin in Claude. Enable code execution and file creation. Try “Use Baselode to show the built-in 3D block model coloured by Au_gpt.” For a file of your own, attach a drillhole interval CSV and ask for a strip log with the hole ID and desired tracks.
+
+This preview uses the original Baselode ToolUI. It creates an interactive HTML file in the session with Node.js 18 or later and bundled assets. If the preview cannot run scripts, download the HTML and open it in a browser. ${requirements} Block selections stay inside the file.
+
+The renderer runs without a remote MCP service. Claude processes the files provided to the session. The HTML contains project data, which can include columns beyond the ones displayed. Share only with authorised recipients.
+
+[Baselode](https://github.com/darkmine-oss/baselode) and [the plugin adapters](${repository}) use the licence in LICENSE, including the additional permission for Darkmine Pty Ltd.
+
+Copyright (C) 2026 Darkmine Pty Ltd.

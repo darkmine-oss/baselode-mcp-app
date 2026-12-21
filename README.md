@@ -2,7 +2,15 @@
 
 This MCP App exposes eight read-only Baselode tools at `/mcp`. Darkmine Pty Ltd runs the ChatGPT integration on Cloudflare Workers. Baselode owns the data loaders, plot defaults, ToolUI components, and controls. The wrapper handles file references, display settings, the host theme, and selection updates to ChatGPT.
 
-## Attachment access
+A separate Claude plugin creates a self-contained HTML preview using the same Baselode ToolUI components and data adapters. It runs in Claude’s code execution environment without a remote MCP server.
+
+## Claude preview
+
+Upload the Claude ZIP under **Plugins → Add → Upload plugin** in Claude. Enable code execution and file creation. In a fresh chat, ask “Use Baselode to show the built-in 3D block model coloured by Au_gpt.” Try rotating the model and selecting a block. For a file of your own, attach an interval CSV to the chat and ask for a strip log.
+
+Claude processes the supplied files in the session. The preview needs no connection to Darkmine. The generated HTML embeds the view data, which can include additional columns. Share it only with authorised recipients. Block selections stay in the viewer. If the side panel cannot run the preview, download the HTML and open it in a browser with WebGL 2 for 3D.
+
+## ChatGPT attachment access
 
 The Baselode viewer widget in your browser reads files directly from OpenAI and creates visualisations on your device. The [privacy policy](https://baselode.darkmine.workers.dev/privacy), [terms of use](https://baselode.darkmine.workers.dev/terms), and [support page](https://baselode.darkmine.workers.dev/support) are served by the same Worker.
 
@@ -10,7 +18,7 @@ ChatGPT sends the Baselode MCP Server temporary links, file IDs, optional names 
 
 The Worker has no attachment storage, application request logs, or enabled Workers observability. Keep raw MCP requests and widget metadata out of logs, traces, and support tickets. Anyone with an unexpired signed link may be able to read a file. OpenAI and Cloudflare policies apply. The widget reports load status and selected settings to ChatGPT. A successful tool response only confirms the handoff.
 
-## Try the tools
+## Try the ChatGPT tools
 
 After deployment refresh the Baselode connection in ChatGPT, then start a new conversation. Ask for the **built-in demo** explicitly or attach the indicated files. The 3D scene needs WebGL 2. The 3D background and plot templates follow the host theme. The geophysics viewer retains its upstream palette and native control styling.
 
@@ -63,7 +71,7 @@ Run the automated tests and probe below. In ChatGPT, try a 3D demo and rotate th
 
 ## Build from source
 
-Use Node.js 24 or newer, Git, and tar. The app needs a local [Baselode checkout](https://github.com/darkmine-oss/baselode) with its JavaScript dependencies installed. For a new setup, run these commands from the app directory.
+Use Node.js 24 or newer, Python 3, Git, and tar. The app needs a local [Baselode checkout](https://github.com/darkmine-oss/baselode) with its JavaScript dependencies installed. For a new setup, run these commands from the app directory.
 
 ```sh
 git clone https://github.com/darkmine-oss/baselode.git ../baselode
@@ -73,9 +81,23 @@ npm ci
 npm test
 ```
 
-For an existing checkout, set `BASELODE_ROOT` to its absolute path. The default is `../../darkmine-oss/baselode`. The MCP build reads the revision pinned in `baselode-source.js` with `git archive` and leaves the checkout untouched. Fetch the pinned commit if needed. The wrapper tests rebuild the app before running.
+For an existing checkout, set `BASELODE_ROOT` to its absolute path. The default is `../../darkmine-oss/baselode`. Both builds read the revision pinned in `baselode-source.js` with `git archive` and leave the checkout untouched. Fetch the pinned commit if needed. The wrapper tests rebuild the app before running.
 
 Git includes the synthetic CSV and raster inputs used by the demos and tests. The builds recreate bundles, output directories, and plugin archives locally. Keep private files in the ignored `outputs/` directory.
+
+### Build the Claude preview
+
+After installing the dependencies above, run the following command from the app directory.
+
+```sh
+python3 package-claude.py
+```
+
+The script prints the path to the versioned ZIP in `outputs/`. Use `--output PATH` to choose a different location. The ZIP includes the skill, renderer, and bundled viewer. The renderer needs Node.js 18 or later in Claude’s session. No Cloudflare deployment is needed.
+
+### Edit the plugin descriptions
+
+Edit [plugin-descriptions.json](plugin-descriptions.json) and rebuild the packages. Both builders read the same overview, requirements, licence, and source link. The ChatGPT builder adds the attachment notice for the specified server. The Claude builder also fills in the skill description and README. Keep generated ZIPs out of Git.
 
 ## Deploy on your Cloudflare account
 
@@ -105,7 +127,7 @@ Choose **Upload plugin archive** to test the listing. The manifest names Darkmin
 
 Start a new chat with the plugin selected. Ask “Use the synthetic demo to plot DDH001 with lithology, Au_gpt, and Cu_pct.” Then attach `demo.csv` and ask “Show DDH002 from the attached CSV.” Try a depth range of 0 to 10 metres with the same file.
 
-## Prepare the directory package
+## Prepare the ChatGPT directory package
 
 Run the [OpenAI submission checks](https://developers.openai.com/plugins/deploy/submission) against the intended production HTTPS endpoint. Changing a connected server URL later can require support. The same origin serves the viewer, support and policy pages, and synthetic review CSVs.
 
@@ -144,7 +166,7 @@ The public endpoint is unauthenticated. Check the current [Worker limits](https:
 
 ## Rebuild and test
 
-The checks cover the ChatGPT wrapper. Baselode maintains the tests for its rendering and domain logic. The local benchmark also requires Python 3.
+The checks cover the ChatGPT wrapper, both plugin packages, and the generated Claude HTML. Baselode maintains the tests for rendering and domain logic.
 
 ```sh
 npm test

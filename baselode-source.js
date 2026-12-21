@@ -4,12 +4,12 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 // Baselode main, including the ToolUI onBlockClick callback. All adapters,
 // schemas, tests and views use one revision even when the checkout is on develop.
-const revision = "ffce061b2530c9f39dd857f98b39652a3042c51e";
+export const revision = "ffce061b2530c9f39dd857f98b39652a3042c51e";
 const repo = resolve(
   process.env.BASELODE_ROOT || "../../darkmine-oss/baselode",
 );
@@ -28,4 +28,13 @@ export function prepareBaselode() {
   );
   mkdirSync(baselode, { recursive: true });
   execFileSync("tar", ["-xf", "-", "-C", baselode], { input: archive });
+}
+
+export function demoDefinitions() {
+  return {
+    BLOCKS_CSV: JSON.stringify(readFileSync("blocks.csv", "utf8")),
+    TRACE_CSV: JSON.stringify(readFileSync("traces.csv", "utf8")),
+    PLOT_CSV: JSON.stringify(readFileSync("plots.csv", "utf8")),
+    DEMO_CSV: JSON.stringify(readFileSync("demo.csv", "utf8")),
+  };
 }

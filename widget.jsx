@@ -3,92 +3,20 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { memo, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@modelcontextprotocol/ext-apps";
-import { getBaselodeToolUiContract } from "baselode/tool-ui/contracts.js";
-import { BaselodeToolUiThemeProvider } from "baselode/tool-ui/hostTheme.js";
-import { BlockScene } from "./BlockScene.jsx";
+import { View, applyTemplate } from "./View.jsx";
 import { blockContext, updateContext } from "./model-context.js";
-import "baselode/tool-ui/style.css";
-import { stripLog, plotProps } from "./adapter.js";
 import { plotColumnKeys } from "./plots.js";
-import { sceneProps, rasterProps } from "./spatial.js";
-import { decode, downloadInputs } from "./attachment.js";
+import { downloadInputs } from "./attachment.js";
+import { prepare } from "./prepare.js";
 import { followTheme } from "./theme.js";
 import { createDisplay, displayModes } from "./display.js";
 import { DisplayFrame } from "./DisplayFrame.jsx";
-import magnetics from "./magnetics.json";
 
 const root = createRoot(document.getElementById("root"));
 let display;
-let template = "baselode";
-const listeners = new Set();
-function subscribe(fn) {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-}
-function applyTemplate(next) {
-  template = next;
-  if (document.documentElement)
-    document.documentElement.style.colorScheme =
-      next === "baselode-dark" ? "dark" : "light";
-  listeners.forEach((fn) => fn());
-}
-const View = memo(function View({ kind, props, height }) {
-  if (height !== undefined) props = { ...props, height };
-  const current = useSyncExternalStore(
-    subscribe,
-    () => template,
-    () => template,
-  );
-  const { Component } = getBaselodeToolUiContract(kind);
-  return (
-    <BaselodeToolUiThemeProvider
-      theme={current === "baselode-dark" ? "dark" : "light"}
-    >
-      {kind === "3d-scene" && props.blocks ? (
-        <BlockScene Component={Component} {...props} />
-      ) : (
-        <Component {...props} />
-      )}
-    </BaselodeToolUiThemeProvider>
-  );
-});
 
-function prepare(options, files) {
-  const kind = options.kind ?? "strip-log";
-  if (kind === "3d-scene")
-    return sceneProps(
-      files ?? [
-        new TextEncoder().encode(
-          options.blockProperty ? BLOCKS_CSV : TRACE_CSV,
-        ),
-        ...(options.assayProperty ? [new TextEncoder().encode(DEMO_CSV)] : []),
-      ],
-      options,
-    );
-  if (kind === "geophysics-raster") {
-    if (files) return rasterProps(files, options);
-    return getBaselodeToolUiContract(kind).schema.parse({
-      id: "chat-raster-demo",
-      title: "Synthetic magnetic anomaly",
-      raster: magnetics.raster,
-      units: "nT",
-      showControls: true,
-      ...magnetics.view,
-      ...options,
-    });
-  }
-  const csv = files
-    ? decode(files[0])
-    : kind === "strip-log"
-      ? DEMO_CSV
-      : PLOT_CSV;
-  return kind === "strip-log"
-    ? stripLog(csv, options)
-    : plotProps(csv, options);
-}
 function show(options, props, app, source, current) {
   const kind = options.kind ?? "strip-log";
   const state = { source, kind, status: "data_loaded" };
@@ -118,6 +46,8 @@ function show(options, props, app, source, current) {
     };
   } else if (kind === "3d-scene" && props.blocks) {
     const { selectedProperty } = props.blocks;
+    props.selectionError =
+      "ChatGPT couldn’t receive this selection. Include the block details in your question.";
     props.onBlockSelectionChange = (block) =>
       sync(blockContext(selectedProperty, block));
   } else if (kind === "3d-scene" && options.assayProperty) {

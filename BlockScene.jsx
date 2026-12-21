@@ -9,13 +9,19 @@ import BlockModelWidget from "baselode/viz/BlockModelWidget.jsx";
 import "./block-details.css";
 
 // Baselode picks the row. Use that same row for its popup and for follow-ups.
-export function BlockScene({ Component, onBlockSelectionChange, ...props }) {
+export function BlockScene({
+  Component,
+  onBlockSelectionChange,
+  selectionError,
+  ...props
+}) {
   const frame = useRef(null);
   const pendingClick = useRef(null);
   const [card, setCard] = useState(null);
   const [unshared, setUnshared] = useState(null);
   const selected = card?.block ?? null;
   useEffect(() => {
+    if (!onBlockSelectionChange) return;
     let current = true;
     onBlockSelectionChange(selected).then((shared) => {
       if (current) setUnshared(shared ? null : selected);
@@ -77,12 +83,7 @@ export function BlockScene({ Component, onBlockSelectionChange, ...props }) {
             aria-live="polite"
             tabIndex={0}
           >
-            {unshared === selected && (
-              <div role="status">
-                ChatGPT couldn’t receive this selection. Include the block
-                details in your question.
-              </div>
-            )}
+            {unshared === selected && <div role="status">{selectionError}</div>}
             <BlockModelWidget clickedBlock={card.block} onPopupClose={close} />
           </aside>,
           card.viewport,

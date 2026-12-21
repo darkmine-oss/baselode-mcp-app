@@ -14,7 +14,7 @@ import { plotDefinitions } from "./plots.js";
 
 const plotKinds = new Set(plotDefinitions.map(([kind]) => kind));
 // No signed URL, file ID or host error text should reach the visible error or model context.
-function downloadLimit({ kind, blockProperty }, role) {
+export function downloadLimit({ kind, blockProperty }, role) {
   if (kind === "geophysics-raster")
     return {
       ...rasterLimit,

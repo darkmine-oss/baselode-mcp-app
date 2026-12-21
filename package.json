@@ -4,7 +4,7 @@
   "description": "Baselode ToolUI drillholes, plots and geophysics for ChatGPT",
   "main": "server.js",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test && python3 -m unittest -q test_packages",
     "build": "node build.js",
     "start": "wrangler dev --ip 127.0.0.1 --port 8787",
     "pretest": "npm run build",

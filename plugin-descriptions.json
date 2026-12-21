@@ -1,0 +1,13 @@
+{
+  "shortDescription": "Geoscience data visualisation",
+  "overview": "Explore drill holes as strip logs or in full 3D, view and inspect 3D block models, view geophysics rasters, and perform analytics via scatter plots, histograms, box plots, violin plots, and ternary plots. Geoscientists can visualise csv or raster files that have been shared in chat.",
+  "requirements": "3D views require WebGL 2. Data-size file limits vary by view.",
+  "licence": "Licensed under the GNU GPL v3 or later (GPLv3+). View the source at {repository}",
+  "chatgpt": {
+    "attachments": "Baselode Plugin uses the ChatGPT MCP Apps Architecture. Read how attachments work at {privacy_url}",
+    "releaseNotes": "Baselode {version}. Initial directory release for geoscience data visualisation. Explore strip logs, 3D drillholes coloured by assay, selectable block models, geophysical rasters, and five interactive plots. Includes synthetic examples and support for uploaded files."
+  },
+  "claude": {
+    "examples": "Built-in Baselode examples are available on request."
+  }
+}
